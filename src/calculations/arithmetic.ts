@@ -24,6 +24,12 @@ export function evaluateArithmetic(
 		};
 	const parser = new Parser(resolved.expression);
 	const value = parser.parse();
+	if (parser.depthExceeded)
+		return {
+			kind: "error",
+			code: "arithmetic-depth",
+			message: "Arithmetic nesting exceeds the maximum depth of 64.",
+		};
 	if (value === null)
 		return {
 			kind: "error",
@@ -151,7 +157,21 @@ function escapeRegExp(value: string): string {
 
 class Parser {
 	private index = 0;
+	private depth = 0;
+	depthExceeded = false;
 	constructor(private input: string) {}
+	private nested(calculate: () => DecimalValue | null): DecimalValue | null {
+		if (this.depth >= 64) {
+			this.depthExceeded = true;
+			return null;
+		}
+		this.depth++;
+		try {
+			return calculate();
+		} finally {
+			this.depth--;
+		}
+	}
 	parse(): DecimalValue | null {
 		const value = this.expression();
 		this.space();
@@ -195,7 +215,7 @@ class Parser {
 		this.space();
 		if (this.peek() !== "^") return value;
 		this.index++;
-		const rhs = this.power();
+		const rhs = this.nested(() => this.power());
 		if (rhs === null) return null;
 		try {
 			return value.pow(rhs);
@@ -208,14 +228,14 @@ class Parser {
 		const op = this.peek();
 		if (op !== "+" && op !== "-") return this.primary();
 		this.index++;
-		const value = this.unary();
+		const value = this.nested(() => this.unary());
 		return value === null ? null : op === "-" ? value.negated() : value;
 	}
 	private primary(): DecimalValue | null {
 		this.space();
 		if (this.peek() === "(") {
 			this.index++;
-			const value = this.expression();
+			const value = this.nested(() => this.expression());
 			this.space();
 			if (value === null || this.peek() !== ")") return null;
 			this.index++;

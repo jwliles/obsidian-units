@@ -3,8 +3,8 @@
 ## Status and scope
 
 This document is the normative specification for declarations, variables,
-membership histories, global aggregates, local accumulations, and regional
-aggregation. The manual
+membership histories, global aggregates, local accumulations, regional
+aggregation, and table calculations. The manual
 explains these rules for users; `DESIGN_RECORD.md` records their rationale.
 
 “Must,” “must not,” and “only” describe behavioral commitments. Presentation,
@@ -16,8 +16,9 @@ by `MANUAL.md` except where they affect declarations or aggregation.
 Only eligible files participate in evaluation. Eligibility resolves the
 All/No default, matching path/glob exceptions, an explicit JSON-backed file
 decision, and finally a `quantities` frontmatter boolean.
-Within an eligible file, only single-backtick inline code beginning with the configured Quantities marker is
-evaluated. The default marker is `=`:
+Outside explicit table regions, only single-backtick inline code beginning with
+the configured Quantities marker is evaluated. Table regions additionally own
+their literal cells and whole-cell marked formulas. The default marker is `=`:
 
 ```markdown
 CAC = `=150.00` <!-- Quantities declaration -->
@@ -31,9 +32,9 @@ membership.
 Fenced code blocks and HTML comments are excluded from scanning. Markdown
 headings, lists, blockquotes, emphasis, and blank lines affect presentation
 only; they do not establish evaluation or accumulation scope. Pipe-delimited
-ledger fields are supported. Formal Markdown tables are not a supported
-declaration host; behavior that results from a table row resembling a ledger
-line is unspecified.
+ledger fields are supported. Explicit table regions provide coordinate-based
+Markdown table values and local memberships as specified in the table section below. Ordinary
+tables do not implicitly establish a calculation scope.
 
 ## Declaration grammar
 
@@ -75,14 +76,14 @@ trailing whitespace is removed, internal whitespace is collapsed, and common
 Markdown formatting characters are ignored for lookup. Diagnostics should
 retain the source spelling presented by the user.
 
-The normalized names `top` and `bottom` are reserved everywhere a label,
+The normalized names `top`, `bottom`, and `table` are reserved everywhere a label,
 sigil, variable identifier, aggregate target, or filter membership is expected.
 Multiword names such as `Top Amount` and `bottom line` remain valid.
 
 ## Evaluation order and successful records
 
-The note is evaluated from top to bottom. Expressions can see only successful
-declaration records above them; there are no forward references. Later records
+Outside table dependency resolution, the note is evaluated from top to bottom.
+Expressions can see only successful declaration records above them; there are no forward references. Later records
 never rewrite results already evaluated.
 
 Dimensionless numeric records retain a canonical decimal representation.
@@ -430,3 +431,107 @@ declaration responsible for the close.
   closure side effect.
 - Later declarations never rewrite earlier results.
 - Markdown presentation never establishes calculation scope.
+
+## Table-region evaluation
+
+`table`, `table:NAME`, and `table=NAME` open a table region; `bottom` closes it.
+`top=table` aliases `table:table`. Table and ordinary regions never nest or
+overlap. Table names use Unicode NFKC normalization and case folding, match
+`[\p{L}_][\p{L}\p{N}_]*`, and are unique in their own namespace. Unnamed tables
+receive successive unused `tableN` names. `top` and `bottom` cannot be table
+names; `table` can. A table name is not an ordinary named-region selector.
+
+Each table region contains exactly one rectangular Markdown table. R1C1 is its
+top-left displayed cell; the Markdown delimiter row has no coordinates. Empty
+headers are valid. All rows must match the header width. Missing cells are not
+padded, and additional cells are not discarded. Source offsets are preserved.
+
+Cell formulas can use local R1C1 references or self-qualified references;
+completed earlier tables are read through `NAMERnCn`. Outside tables, an
+unqualified R1C1 reference selects the latest completed table, named or unnamed.
+Each completion replaces this coordinate lookup in full: missing cells report
+`unknown-variable`, and failed cells report `unbound-variable`, without fallback
+to an older table. Ordinary variables that captured earlier values remain
+unchanged. Within a table, unqualified references always select that table,
+never the previously completed one. Coordinate aliases do not add memberships.
+These tokens denote
+absolute, one-based numeric coordinates. Names and coordinates are
+case-insensitive. References to cells within the same table may point forward;
+ordinary document references and references to later tables may not.
+
+Decimal/scientific literals are numbers; other unmarked cells are text. Empty
+cells are empty text, not zero. Whole-cell marked inline formulas and bare marked
+formulas share the ordinary expression evaluator. A label can precede an inline
+formula, but it is table-local metadata, not an ordinary declaration. Value
+suffixes such as `1:ex:food` assign table-local sigils. Formula suffix sigils are
+supported on scalar cell formulas; use a labeled formula for aggregate results
+with memberships. Escaped Markdown pipes are decoded for formula evaluation.
+
+### Table-local aggregation and isolation
+
+Cells do not create ordinary declaration records, global histories, local
+accumulations, regional members, or ordinary implicit label histories. Their
+values are exported as coordinate lookups only. In-cell labels are not ordinary
+variable aliases. Table completion does not create or replace the latest ordinary
+region. Global access to a cell is independent of its membership indexes.
+
+`sumt`, `avgt`, `countt`, `mint`, `maxt`, `mediant`, and `listt` select the current
+table's local membership records using `FUNCTIONt:GROUP{FILTER...}`. The function
+name selects table scope; `@`, `:>`, and result-collection `[]` forms are invalid.
+The underlying functions, decimal formatting, type restrictions, filter grammar,
+empty-selection identities/errors, and contributor ordering match ordinary
+reducers. An unknown table-local group reports `unknown-group`; a table function
+outside a table reports `table-aggregate-context`.
+
+Numeric and formula cells have implicit local coordinate memberships, with both
+R1C1 and qualified-name spellings. Explicit cell labels supply local label-history
+memberships instead of the unqualified-coordinate history. Explicit sigils add
+local memberships to the same record. Literal text and empty cells have no
+automatic membership, but a labeled or sigilled formula returning text can be
+selected by `listt`; numeric reductions reject it under existing type rules.
+Identical group names in different tables are independent.
+
+All memberships are indexed from source before evaluation. A table aggregate
+resolves the cells selected by its group and filters as dependencies. Filtering
+precedes resolution, each selected cell contributes once, and selected failed
+cells propagate errors rather than being omitted. There is no blanket exclusion
+of aggregate-containing members: explicit membership controls selection.
+Selecting the aggregate's own cell, directly or indirectly, reports
+`circular-reference`; explicitly filtering it out removes that edge. Aggregate
+edges count toward the same dependency-depth limit as coordinate edges.
+
+Ordinary aggregates inside a table read incoming document state; sibling local
+memberships are never candidates. Successful ordinary local reads retain their
+existing closure semantics for the incoming accumulation, without creating a
+result declaration in the document. Table-local functions neither read nor close
+document accumulations. Incoming ordinary variables and earlier table values are
+available, but only dependencies within the current table can refer forward.
+
+Every successful cell is globally readable through qualified coordinates; failed
+cell coordinates are known but unbound. Outside tables, ordinary declarations
+can read those values to create new records. Such a record receives only its own
+implicit label history and explicitly attached sigils. Original table memberships
+are never transferred, merged, or modified by copying a value. The ordinary
+aggregate self-membership restriction applies to ordinary declarations; a cell
+with a local `ex` membership may safely read ordinary `sum:ex` because those
+membership collections are independent.
+
+This deliberately replaces the initial feature-branch automatic-publication
+behavior. Fixtures 18 and 21 establish isolation across all document aggregate
+mechanisms and explicit export, rather than automatic publication at `bottom`.
+
+Dependency cycles report `circular-reference`; paths exceeding 32 links report
+`table-reference-depth`. This limit counts links along one dependency path,
+including paths through memoized results, not sibling selections. These failures
+propagate through dependent formulas without partial results. Out-of-grid reads
+inside a table report `unknown-cell`; outside it an absent exported cell reports
+`unknown-variable` (or `unbound-variable` for a known failed declaration).
+Malformed grids report `table-structure`; an unclosed table reports
+`unclosed-table`. The arithmetic parser bounds its recursive
+nesting to 64 and reports `arithmetic-depth` on overflow.
+
+Positions always denote the current source grid. There is no automatic reference
+rewriting, persistent cell identity, stale-reference detection, named-column
+lookup, range shorthand, or external formula assignment into cells. Rendering
+uses the same evaluated outcomes in Live Preview and Reading View. Raw value
+sigils are concealed in rendered results; formula source remains inspectable.

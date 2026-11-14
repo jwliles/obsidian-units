@@ -10,6 +10,9 @@ export class AbstractInputSuggest<T> {
 }
 export class Editor {}
 export class MarkdownView {}
+export class MarkdownRenderChild {
+	constructor(public containerEl: HTMLElement) {}
+}
 export class Menu {}
 export class Modal {
 	contentEl: any;

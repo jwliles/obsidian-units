@@ -1,14 +1,14 @@
-import {
+import { evaluateArithmetic } from "../calculations/arithmetic";
+import type {
 	AggregateExpressionNode,
 	ScalarExpressionNode,
 	StructuralNode,
 } from "../calculations/ast";
-import { evaluateArithmetic } from "../calculations/arithmetic";
+import { type DecimalValue, ExactDecimal } from "../calculations/decimal";
 import { parseDeclaration } from "../calculations/declarations";
 import { parseExpression } from "../calculations/expression-parser";
 import { normalizeLabel, normalizeSigil } from "../calculations/normalize";
-import { DecimalValue, ExactDecimal } from "../calculations/decimal";
-import {
+import type {
 	DocumentEvaluationIndex,
 	EvaluatedDeclaration,
 	EvaluatedValue,
@@ -18,6 +18,7 @@ import {
 	InlineSource,
 } from "../calculations/types";
 import { scanInlineCode } from "./scanner";
+import { evaluateTable, parseTable } from "./tables";
 
 export interface CompatibilityEvaluation {
 	kind: "success";
@@ -42,7 +43,7 @@ export interface DocumentEngineOptions {
 	incorrectMarkers?: string[];
 }
 
-const RESERVED_NAMES = new Set(["top", "bottom"]);
+const RESERVED_NAMES = new Set(["top", "bottom", "table"]);
 type ErrorOutcome = Extract<EvaluationOutcome, { kind: "error" }>;
 
 export function evaluateDocument(
@@ -74,7 +75,11 @@ export function evaluateDocument(
 		(candidate) => candidate && candidate !== marker,
 	);
 
-	for (const span of scanInlineCode(sourceText)) {
+	const spans = scanInlineCode(sourceText);
+	const tableNames = new Set<string>();
+	let tableOrdinal = 0;
+	for (let spanIndex = 0; spanIndex < spans.length; spanIndex++) {
+		const span = spans[spanIndex];
 		const from = span.from;
 		const inline: InlineSource = { ...span };
 		const trimmedContent = span.content.trimStart();
@@ -133,6 +138,202 @@ export function evaluateDocument(
 			? parseStructural(expressionSource)
 			: undefined;
 		if (structural) {
+			if (structural.kind === "region-table") {
+				if (!isStandaloneMarker(sourceText, inline)) {
+					add(
+						inline,
+						diagnostic(
+							"table-structure",
+							"Put the table marker on its own line.",
+							from,
+						),
+					);
+					continue;
+				}
+				if (context.regional.active) {
+					add(
+						inline,
+						diagnostic(
+							"region-already-open",
+							'A region is already active; close it with "bottom" before opening a table.',
+							from,
+						),
+					);
+					continue;
+				}
+				let name = structural.name;
+				if (!name) {
+					do {
+						name = `table${++tableOrdinal}`;
+					} while (tableNames.has(name));
+				}
+				const duplicate = tableNames.has(name);
+				tableNames.add(name);
+				let end = spanIndex + 1;
+				while (end < spans.length) {
+					const content = spans[end].content.trimStart();
+					if (
+						content.startsWith(marker) &&
+						parseStructural(content.slice(marker.length).trim())?.kind ===
+							"region-bottom" &&
+						isStandaloneMarker(sourceText, spans[end])
+					)
+						break;
+					end++;
+				}
+				const close = spans[end];
+				const contentFrom = sourceText.indexOf("\n", inline.to);
+				const closeLine = close
+					? sourceText.lastIndexOf("\n", close.from - 1) + 1
+					: sourceText.length;
+				const parsedTable = parseTable(
+					sourceText,
+					contentFrom < 0 ? inline.to : contentFrom + 1,
+					closeLine,
+					marker,
+					incorrectMarkers,
+				);
+				const nested = spans.slice(spanIndex + 1, end).filter((item) => {
+					const node = parseStructural(
+						item.content.trim().slice(marker.length).trim(),
+					);
+					return (
+						item.content.trimStart().startsWith(marker) &&
+						node &&
+						node.kind !== "region-bottom"
+					);
+				});
+				if (
+					duplicate ||
+					!close ||
+					nested.length ||
+					parsedTable.kind === "error"
+				) {
+					const message = duplicate
+						? `Table "${name}" has already been used.`
+						: !close
+							? 'Table must be closed with "bottom".'
+							: nested.length
+								? "Regions cannot nest inside a table."
+								: parsedTable.kind === "error"
+									? parsedTable.message
+									: "Malformed table.";
+					const error = diagnostic(
+						duplicate
+							? "duplicate-table-name"
+							: !close
+								? "unclosed-table"
+								: nested.length
+									? "region-already-open"
+									: "table-structure",
+						message,
+						from,
+					);
+					add(inline, error);
+					for (let i = spanIndex + 1; i < end; i++)
+						add(
+							spans[i],
+							diagnostic("table-structure", message, spans[i].from),
+						);
+					if (close)
+						add(close, diagnostic("table-structure", message, close.from));
+					spanIndex = end;
+					continue;
+				}
+				structures.push({ source: inline, node: structural });
+				add(inline, { kind: "not-applicable" });
+				const incomingLocal = new Map(context.local.active);
+				const localReads = new Map<number, string[]>();
+				// Freeze incoming variables and aggregate state while resolving table dependencies.
+				const resolved = evaluateTable(
+					parsedTable.cells,
+					name,
+					(expression, variables, offset) => {
+						const parsed = parseExpression(expression);
+						if (parsed.kind === "error")
+							return diagnostic(parsed.code, parsed.message, offset);
+						const tableContext = {
+							...context,
+							variables,
+							latestTableCells: undefined,
+						};
+						if (parsed.node.kind === "aggregate") {
+							if (parsed.node.scope === "local")
+								localReads.set(offset, [parsed.node.group]);
+							return evaluateAggregate(
+								parsed.node,
+								tableContext,
+								options,
+								offset,
+							);
+						}
+						const scalar = evaluateScalar(
+							parsed.node,
+							tableContext,
+							options,
+							offset,
+						);
+						localReads.set(offset, scalar.localGroups);
+						return scalar.outcome;
+					},
+					context.variables,
+					(node, members, offset) =>
+						aggregateMembers(node, members, options, offset),
+				);
+				for (const { cell, outcome } of resolved) {
+					const cellSource = cell.source;
+					const label = `${name}${cell.address}`;
+					cellSource.tableReference = label;
+					const declaration = cell.declaration ?? {
+						label,
+						normalizedLabel: normalizeSigil(label),
+						groups: [],
+						expressionSource: cell.expression,
+						sourceOffset: cellSource.from,
+					};
+					if (declaration.normalizedLabel === normalizeLabel(cell.address)) {
+						declaration.label = label;
+						declaration.normalizedLabel = normalizeSigil(label);
+					}
+					if (
+						cell.error ||
+						!cell.literal ||
+						cell.declaration ||
+						(outcome.kind === "success" && outcome.value.kind === "number")
+					) {
+						cellSource.declaration = declaration;
+						declarations.set(cellSource.from, declaration);
+						if (outcome.kind === "success") {
+							for (const group of localReads.get(cellSource.from) ?? []) {
+								if (
+									context.local.active.get(group) === incomingLocal.get(group)
+								)
+									completeLocalAccumulation(group, context, cellSource.from);
+							}
+
+							context.variables.set(normalizeSigil(label), outcome.value);
+							context.variableLabels.set(normalizeSigil(label), label);
+						} else {
+							unboundDeclarations.set(normalizeSigil(label), label);
+						}
+					} else if (outcome.kind === "success") {
+						// Labels and empty cells are readable without joining numeric groups.
+						context.variables.set(normalizeSigil(label), outcome.value);
+						context.variableLabels.set(normalizeSigil(label), label);
+					}
+					add(cellSource, outcome);
+				}
+				context.latestTableCells = new Map(
+					resolved.map(({ cell, outcome }) => [
+						normalizeSigil(cell.address),
+						outcome,
+					]),
+				);
+				structures.push({ source: close, node: { kind: "region-bottom" } });
+				add(close, { kind: "not-applicable" });
+				spanIndex = end;
+				continue;
+			}
 			const structuralError = applyStructural(structural, context, from);
 			if (structuralError) {
 				documentDiagnostics.push({
@@ -235,10 +436,11 @@ export function evaluateDocument(
 		}
 
 		if (inline.declaration && parsedExpression.kind === "success") {
+			const declaration = inline.declaration;
 			const conflicts =
 				parsedExpression.node.kind === "scalar"
 					? parsedExpression.node.aggregates.some((item) =>
-							aggregateConflictsWithDeclaration(item.node, inline.declaration!),
+							aggregateConflictsWithDeclaration(item.node, declaration),
 						)
 					: false;
 			if (conflicts && outcome.kind === "success") {
@@ -323,6 +525,17 @@ export function evaluateDocument(
 function parseStructural(source: string): StructuralNode | undefined {
 	const normalized = source.normalize("NFKC").trim().toLocaleLowerCase();
 	if (normalized === "top") return { kind: "region-top" };
+	if (normalized === "table") return { kind: "region-table" };
+	// Retain the declaration spelling used in the table design discussion.
+	if (/^top\s*=\s*table$/iu.test(source.trim()))
+		return { kind: "region-table", name: "table", nameSource: "table" };
+	const namedTable = source.trim().match(/^table\s*[:=]\s*(.+)$/iu);
+	if (namedTable && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(namedTable[1].trim())) {
+		const nameSource = namedTable[1].trim();
+		const name = normalizeSigil(nameSource);
+		if (!RESERVED_NAMES.has(name) || name === "table")
+			return { kind: "region-table", name, nameSource };
+	}
 	const namedTop = source.trim().match(/^top\s*:\s*(.+)$/iu);
 	if (namedTop) {
 		const nameSource = namedTop[1].trim();
@@ -332,6 +545,17 @@ function parseStructural(source: string): StructuralNode | undefined {
 	}
 	if (normalized === "bottom") return { kind: "region-bottom" };
 	return undefined;
+}
+
+function isStandaloneMarker(source: string, span: InlineSource): boolean {
+	const lineStart = source.lastIndexOf("\n", span.from - 1) + 1;
+	const nextLine = source.indexOf("\n", span.to);
+	return (
+		!source.slice(lineStart, span.from).trim() &&
+		/^\s*(?:<!--.*-->\s*)?$/.test(
+			source.slice(span.to, nextLine < 0 ? source.length : nextLine),
+		)
+	);
 }
 
 function applyStructural(
@@ -387,6 +611,7 @@ function evaluateScalar(
 ): { outcome: EvaluationOutcome; localGroups: string[] } {
 	let source = node.source;
 	const variables = new Map(context.variables);
+
 	const localGroups: string[] = [];
 	for (let index = node.aggregates.length - 1; index >= 0; index--) {
 		const occurrence = node.aggregates[index];
@@ -422,14 +647,40 @@ function evaluateScalar(
 			localGroups.push(occurrence.node.group);
 	}
 
+	if (context.latestTableCells) {
+		for (const match of source.matchAll(
+			/(?<![\p{L}\p{N}_])R\d+C\d+(?![\p{L}\p{N}_])/giu,
+		)) {
+			const address = normalizeSigil(match[0]);
+			const cell = context.latestTableCells.get(address);
+			if (cell?.kind === "success") variables.set(address, cell.value);
+			else
+				return {
+					outcome: diagnostic(
+						cell ? "unbound-variable" : "unknown-variable",
+						cell
+							? `Cell "${match[0]}" has no calculated value in the latest completed table.`
+							: `Unknown cell "${match[0]}" in the latest completed table.`,
+						offset,
+					),
+					localGroups: [],
+				};
+		}
+	}
+
 	if (!node.aggregates.length) {
-		const directValue = context.variables.get(normalizeLabel(source.trim()));
-		if (directValue?.kind === "text")
+		const directValue =
+			variables.get(normalizeSigil(source.trim())) ??
+			variables.get(normalizeLabel(source.trim()));
+		if (directValue?.kind === "text" || directValue?.kind === "quantity")
 			return {
 				outcome: {
 					kind: "success",
 					value: directValue,
-					display: directValue.value,
+					display:
+						directValue.kind === "text"
+							? directValue.value
+							: `${options.formatNumber(directValue.exact ?? directValue.value)} ${directValue.unit}`,
 				},
 				localGroups,
 			};
@@ -450,7 +701,7 @@ function evaluateScalar(
 				localGroups: [],
 			};
 	}
-	const referencedText = Array.from(context.variables.entries()).find(
+	const referencedText = Array.from(variables.entries()).find(
 		([name, value]) => value.kind === "text" && referencesLabel(source, name),
 	);
 	if (referencedText)
@@ -629,8 +880,14 @@ function evaluateAggregate(
 	options: DocumentEngineOptions,
 	offset: number,
 ): EvaluationOutcome {
+	if (node.scope === "table")
+		return diagnostic(
+			"table-aggregate-context",
+			"Table aggregates are only available inside a table region.",
+			offset,
+		);
 	if (node.scope === "regional") {
-		let region;
+		let region: EvaluationContext["regional"]["active"];
 		if (node.group) {
 			region = context.regional.namedCompleted.get(node.group);
 			if (!region) {
@@ -854,7 +1111,7 @@ function normalizeRegionalName(value: string): string {
 	const normalized = /\s/u.test(value)
 		? normalizeLabel(value)
 		: normalizeSigil(value);
-	return normalized && !/[=:{},!|`+\-*/^()\[\]]/u.test(normalized)
+	return normalized && !/[=:{},!|`+\-*/^()[\]]/u.test(normalized)
 		? normalized
 		: "";
 }

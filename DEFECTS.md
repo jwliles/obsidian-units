@@ -9,6 +9,73 @@ Proposed capabilities remain separate in
 
 ---
 
+## Resolved D4. Retained ordinary results and embeds did not follow source edits
+
+Changing a source note's Seed from 10 to 101 could update the seed's own rendered
+paragraph while leaving both a later result and its host-note embed at 11. The
+existing retained-widget refresh only tracked table cells, not ordinary formulas.
+
+All rendered results now retain source identities. Ordinary identities use the
+declaration label or expression plus its occurrence, so preceding text edits do
+not invalidate them and repeated declarations remain separate. Source editor
+changes refresh matching spans across open leaves, including embeds; saved-file
+changes use a fresh vault read. New embeds prefer open-editor text over saved or
+cached text. Refreshes are coalesced, and version checks reject older asynchronous
+reads after newer edits. Only spans belonging to that source note are updated.
+
+`tests/rendered-results.test.ts` reproduces source 101, dependent 102 in both
+source and host, host Seed 999, and regional value 2. It also covers rapid edits,
+saved/cached differences, stale-read races, unsaved source lookup, offset shifts,
+error recovery, and repeated declarations. `tests/embed-rendering.test.ts`
+verifies refresh using identities attached by the actual Markdown postprocessor.
+
+---
+
+## Resolved D3. Embedded formulas remained source text in the host note
+
+A host postprocessor could encounter formulas inside descendant embeds and match
+those formulas against the host's evaluation index. An embed populated after the
+initial pass could also miss processing entirely.
+
+Embedded subtrees now render separately against their own complete source note
+and selected heading/block range. Parent passes exclude embedded code and table
+cells. A renderer-owned observer processes late-mounted content and source
+attributes, coalesces work, and disconnects on unload. Nested relative links use
+the containing source note; same-note embeds resolve an empty link path locally.
+Unresolved embeds never fall back to host variables, and source eligibility is
+preserved.
+
+The detached-section fallback accepts only a standalone embed link. A host
+section containing both declarations and an embed must retain the host source;
+otherwise its own `Seed = ` declaration can remain unrendered. Regression tests
+include that whole-host section shape and verify host 999 alongside embedded 11.
+
+Regression coverage in `tests/embed-rendering.test.ts` exercises identical host
+and embedded expressions, whole-note/heading/block embeds, nested relative and
+same-note links, embedded table-local formulas, delayed insertion, eligibility,
+unresolved sources, and observer cleanup.
+
+---
+
+## Resolved D2. Live Preview retained stale table results after input edits
+
+Obsidian can retain its rendered table widget while an input cell changes.
+Rebuilding ordinary CodeMirror inline decorations did not refresh result spans
+inside that widget: a formula could continue to show 25 after its inputs changed
+to 5 and 6, while Reading View correctly showed 30.
+
+Rendered table results now retain their qualified cell reference and source-note
+path. The Live Preview extension refreshes those spans from the current editor
+source after document updates and after asynchronous table rendering. Refreshes
+are coalesced per animation frame; observers and pending frames are released
+when the editor extension is destroyed. Embedded notes retain their own context.
+Errors and recovery update the same retained spans as successful results.
+
+Regression coverage is in `tests/tables-live-preview.test.ts` and
+`tests/tables-rendering.test.ts`.
+
+---
+
 ## Resolved D1. Scientific notation failed before trailing arithmetic
 
 **Resolution:** complete numeric literals are masked before unresolved-variable

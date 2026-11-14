@@ -8,7 +8,7 @@ export type AggregateFunction =
 	| "min"
 	| "max"
 	| "list";
-export type AggregateScope = "global" | "local" | "regional";
+export type AggregateScope = "global" | "local" | "regional" | "table";
 export interface AggregateFilter {
 	negated: boolean;
 	sigils: string[];
@@ -40,18 +40,15 @@ const FUNCTIONS = [
 	"max",
 	"list",
 ] as const;
-const RESERVED = new Set(["top", "bottom"]);
+const RESERVED = new Set(["top", "bottom", "table"]);
 
 export function parseAggregate(source: string): AggregateParseOutcome {
 	const trimmed = source.trim();
 	const anyHead = trimmed.match(/^([\p{L}]+)(@|:>|::?)/u);
-	if (
-		anyHead &&
-		!(FUNCTIONS as readonly string[]).includes(anyHead[1].toLowerCase())
-	) {
+	if (anyHead && !parseFunction(anyHead[1])) {
 		return error(`Unknown aggregate function "${anyHead[1]}".`);
 	}
-	if (/^(?:sum|count|avg|median|min|max|list)::/i.test(trimmed))
+	if (/^(?:sum|count|avg|median|min|max|list)t?::/i.test(trimmed))
 		return error("Malformed aggregate expression.");
 	for (const clause of trimmed.matchAll(/\{([^{}]*)\}/g)) {
 		if (!clause[1].trim()) return error("Aggregate filters cannot be empty.");
@@ -68,26 +65,26 @@ export function parseAggregate(source: string): AggregateParseOutcome {
 			)
 		) {
 			return error(
-				'"top" and "bottom" are reserved for regional structure.',
+				'"top", "bottom", and "table" are reserved for regional structure.',
 				"reserved-identifier",
 			);
 		}
 	}
 	const namedTarget = trimmed
 		.match(
-			/^(?:sum|count|avg|median|min|max|list)(?:@|:)(?!>)([^{}+\-*/^)]+)/i,
+			/^(?:sum|count|avg|median|min|max|list)t?(?:@|:)(?!>)([^{}+\-*/^)]+)/i,
 		)?.[1]
 		.trim();
 	if (namedTarget && RESERVED.has(normalizeMembership(namedTarget))) {
 		return error(
-			'"top" and "bottom" are reserved for regional structure.',
+			'"top", "bottom", and "table" are reserved for regional structure.',
 			"reserved-identifier",
 		);
 	}
 	const leading = source.length - source.trimStart().length;
 	const parsed = parseAggregateAt(source, leading);
 	if (!parsed) {
-		if (/^(?:sum|count|avg|median|min|max|list)(?:\b|[:@])/i.test(trimmed))
+		if (/^(?:sum|count|avg|median|min|max|list)t?(?:\b|[:@])/i.test(trimmed))
 			return error("Malformed aggregate expression.");
 		return { kind: "none" };
 	}
@@ -100,7 +97,7 @@ export function findAggregateOccurrences(
 	source: string,
 ): AggregateOccurrence[] {
 	const occurrences: AggregateOccurrence[] = [];
-	const startPattern = /\b(?:sum|count|avg|median|min|max|list)(?=[:@])/giu;
+	const startPattern = /\b(?:sum|count|avg|median|min|max|list)t?(?=[:@])/giu;
 	for (const match of source.matchAll(startPattern)) {
 		const from = match.index ?? 0;
 		const parsed = parseAggregateAt(source, from);
@@ -118,10 +115,17 @@ function parseAggregateAt(
 	const input = source.slice(from);
 	const head = input.match(/^([\p{L}]+)(@|:>|:)(?!:)/u);
 	if (!head) return null;
-	const fn = head[1].toLowerCase();
-	if (!(FUNCTIONS as readonly string[]).includes(fn)) return null;
-	const scope: AggregateScope =
-		head[2] === "@" ? "local" : head[2] === ":>" ? "regional" : "global";
+	const parsedFunction = parseFunction(head[1]);
+	if (!parsedFunction) return null;
+	const { fn, table } = parsedFunction;
+	if (table && head[2] !== ":") return null;
+	const scope: AggregateScope = table
+		? "table"
+		: head[2] === "@"
+			? "local"
+			: head[2] === ":>"
+				? "regional"
+				: "global";
 	let index = head[0].length;
 	let groupSource = "";
 	let group = "";
@@ -209,4 +213,18 @@ function validMembership(value: string): boolean {
 
 function error(message: string, code?: string): AggregateParseOutcome {
 	return { kind: "error", code, message };
+}
+
+function parseFunction(
+	raw: string,
+): { fn: AggregateFunction; table: boolean } | undefined {
+	const name = raw.toLowerCase();
+	const table = name.endsWith("t");
+	const fn = table ? name.slice(0, -1) : name;
+	// Ordinary count and list also end in t; prefer exact ordinary spellings.
+	if ((FUNCTIONS as readonly string[]).includes(name))
+		return { fn: name as AggregateFunction, table: false };
+	if (table && (FUNCTIONS as readonly string[]).includes(fn))
+		return { fn: fn as AggregateFunction, table: true };
+	return undefined;
 }

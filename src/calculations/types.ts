@@ -82,6 +82,8 @@ export interface LocalAccumulation {
 }
 
 export interface EvaluationContext {
+	/** Unqualified coordinates resolve against the latest completed table only. */
+	latestTableCells?: Map<string, EvaluationOutcome>;
 	variables: Map<string, EvaluatedValue>;
 	variableLabels: Map<string, string>;
 	groups: Map<string, EvaluatedDeclaration[]>;
@@ -107,6 +109,11 @@ export interface InlineSource {
 	from: number;
 	to: number;
 	content: string;
+	/** Synthetic source entry for an unwrapped table cell, not an inline code span. */
+	rawCell?: boolean;
+	tableCell?: boolean;
+	/** Stable positional lookup for table results rendered inside editor widgets. */
+	tableReference?: string;
 	declaration?: Declaration;
 	declarationDiagnostic?: EvaluationDiagnostic;
 }

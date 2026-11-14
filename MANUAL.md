@@ -1,6 +1,6 @@
 # Obsidian Quantities Manual
 
-Obsidian Quantities evaluates explicit calculations inside single-backtick inline code spans. It supports unit conversion, arithmetic, reusable variables, note-wide groups, local accumulations, and positional regions. Calculations are evaluated from top to bottom within the current note.
+Obsidian Quantities evaluates explicit calculations inside single-backtick inline code spans. It supports unit conversion, arithmetic, reusable variables, note-wide groups, local accumulations, positional regions, and explicit calculation tables. Ordinary calculations are evaluated from top to bottom within the current note; explicit table regions allow forward cell references.
 
 This manual describes the selected language behavior. The grouped-calculation
 evaluator follows [SEMANTICS.md](SEMANTICS.md); see
@@ -100,12 +100,23 @@ source note. Declarations preceding an embedded heading remain available to
 that heading, while variables in the host note do not alter the transcluded
 result.
 
+Nested embeds resolve relative links from their containing source note. Formulas
+and table results inside embeds render independently of identical expressions in
+the host, including content mounted after the host's initial render pass.
+An unresolved embed is left unchanged until its source can be resolved; it never
+borrows the host's variables. Eligibility is checked against each source note.
+
+Changes to a source note refresh its retained results and matching embeds in open
+notes, including dependencies outside the embedded heading or block. New embeds
+use unsaved text from an open source editor when available. Saved-file changes
+refresh from the current file rather than retaining an older cached result.
+
 Source Mode always shows the Markdown source.
 
 In Live Preview, placing the cursor in a calculation reveals its source so it can be edited. Its rendered result and diagnostic are temporarily suppressed while the cursor intersects that code span.
 
 Reading View conceals non-prose calculation metadata: declaration sigils and
-valid regional `top` and `bottom` markers. For example,
+valid regional `top`, `table`, and `bottom` markers. For example,
 `Cost:expense:food = 20` is presented as `Cost = 20`. A structural marker
 carrying a warning or error is shown as that diagnostic rather than concealed.
 
@@ -216,7 +227,7 @@ Tax = `=Subtotal * 0.0825`
 Total = `=Subtotal + Tax`
 ```
 
-Variable lookup is top-down. A reference uses the latest successful preceding declaration with that normalized label. There are no forward references.
+Variable lookup is top-down. A reference uses the latest successful preceding declaration with that normalized label. There are no forward references outside explicit table regions.
 
 ```markdown
 Rate = `=10`
@@ -239,16 +250,16 @@ Only successful declarations enter the variable environment. An error does not r
 
 ### Declaration boundaries
 
-Obsidian Quantities recognizes one declaration per line. A declaration can appear as the line's main content or in the final ledger-style field after the last pipe. Common list markers are ignored when locating the label.
+Outside table regions, Obsidian Quantities recognizes one declaration per line. Outside a table region, a declaration can appear as the line's main content or in the final ledger-style field after the last pipe. Inside a table region, each cell can hold a table-local value or formula. Common list markers are ignored when locating the label.
 
 ```markdown
 - CAC = `=135.00`
 | 2026-08-05 | CAC = `=135.00` |
 ```
 
-Pipe-delimited ledger lines are supported. Formal Markdown tables are not a
-supported declaration host. A table row may happen to resemble a ledger line,
-but table-specific parsing, escaping, and rendering behavior is unspecified.
+Pipe-delimited ledger lines are supported. Explicit table regions support
+Markdown table cells as isolated values with table-local memberships; see [table calculations](#table-calculations).
+Tables outside those regions do not gain cell-coordinate semantics.
 
 The inline calculation associated with the declaration must be the declaration value, not unrelated inline code elsewhere on the line.
 
@@ -358,8 +369,8 @@ its successful declarations. After `bottom`, it rereads the latest completed
 region. A read before any region exists is an error.
 
 `top` while a region is active and `bottom` while none is active are errors.
-An active region at end of file produces a warning. Both keywords are
-case-insensitive and reserved as normalized labels, sigils, variable names,
+An active ordinary region at end of file produces a warning; an unclosed table
+is an error. The `top`, `bottom`, and `table` keywords are case-insensitive and reserved as normalized labels, sigils, variable names,
 aggregate targets, and filter terms; multiword names such as `Top Amount`
 remain valid.
 
@@ -699,6 +710,9 @@ Global aggregate        `=sum:group`
 Local aggregate         `=sum@group`
 Regional top marker     `=top`
 Named region marker     `=top:period 1`
+Named table marker      `=table:costs`
+Table cell reference    `=costsR2C4`
+Table-local aggregate   `=sumt:expense`
 Regional bottom marker  `=bottom`
 Regional aggregate      `=sum:>`
 Named region aggregate  `=sum:>period 1`
@@ -713,8 +727,10 @@ Display mode            `=5 ft to cm | value`
 ## Current limitations
 
 - Evaluation is note-local; variables and groups do not cross file boundaries.
-- Evaluation is top-down; forward references are unsupported.
-- One declaration is recognized per line.
+- Ordinary evaluation is top-down; forward references are supported only within
+  explicit table regions.
+- Outside table regions, one declaration is recognized per line; inside them,
+  each cell can hold a table-local value or formula.
 - Numeric aggregation is limited to dimensionless numeric values; `list` may
   select declarations of any value type because it returns their labels.
 - Recursive or order-sensitive aggregate membership is unsupported.
@@ -747,3 +763,158 @@ The build produces the Obsidian plugin bundle. See
 [DESIGN_RECORD.md](DESIGN_RECORD.md) for their rationale. Unimplemented ideas
 live in [FUTURE_IDEAS.md](FUTURE_IDEAS.md), while confirmed implementation
 problems are tracked in [DEFECTS.md](DEFECTS.md).
+
+## Table calculations
+
+An explicit table region provides cell variables and forward references without
+changing the ordinary top-down cascade:
+
+```markdown
+`=table:purchases`
+
+| Item | Quantity | Price | Total |
+| --- | ---: | ---: | ---: |
+| Pens | 2 | 1.50 | `=R2C2 * R2C3` |
+| Paper | 3 | 4.00 | `=R3C2 * R3C3` |
+| Total | | | `=R2C4 + R3C4` |
+
+`=bottom`
+
+Materials:ex = `=purchasesR4C4`
+Expenses = `=sum@ex`
+```
+
+The table total is 15.00. `Materials` is an ordinary declaration whose value
+comes from that cell; its `ex` membership behaves normally.
+
+### Declarations and coordinates
+
+- `table:name` opens a named table; `table=name` is an equivalent spelling.
+  `top=table` is accepted as the discussion's shorthand for a table named
+  `table`; ordinary regions continue to use `top` or `top:name`.
+- `table` without a name assigns the next unused generated name `table1`,
+  `table2`, and so on. Explicit names contain Unicode letters, digits, or
+  underscores and begin with a letter or underscore. Names are case-insensitive,
+  unique among tables in a note, and separate from ordinary region names.
+- `bottom` closes either region type. Regions cannot nest or overlap.
+- Put the markers on their own lines. Between them, put exactly one rectangular
+  Markdown table, with no unrelated prose or external formula definitions.
+- R1C1 is the top-left displayed cell, including the Markdown header row.
+  The delimiter row is not counted. Meaningful headers and row labels are not
+  required; empty headers are allowed. Normal Markdown table syntax is required.
+- Inside a table, `R2C4` reads row 2, column 4 of that table. Outside tables,
+  it reads that location in the latest completed table, named or unnamed. Prefix
+  the coordinates with a table name, such as `purchasesR2C4`, to select an earlier
+  table explicitly. Captured variable values do not change when a later table
+  becomes current. Missing or failed cells never fall back to an older table.
+  Coordinates are absolute,
+  one-based, and case-insensitive. Named row/column lookup and relative-reference
+  notation are not implemented.
+
+Literal decimal and scientific-notation cells are numeric inputs. Other plain
+cells are text, including empty cells. Formulas use marked inline code and must
+occupy the whole cell, optionally preceded by an ordinary declaration label.
+A bare marked formula occupying the whole cell is also accepted. When using an
+inline conversion display mode in a table, escape the pipe in Markdown, for
+example `` `=1 m to cm \| value` ``.
+
+### Dependencies and membership
+
+**Table calculations are locally aggregated but globally addressable.** Table
+cells never create ordinary declaration records or automatically enter global
+histories, local accumulations, regional aggregates, or implicit label histories.
+Coordinate accessibility does not imply aggregate membership.
+
+Suffix sigils such as `25:ex` and `` `=R3C1 * 2:ex` `` assign table-local
+memberships. A cell can also use a label, such as
+`` Fee:ex = `=R3C1 * 2` ``. The label supplies a table-local implicit history,
+not an ordinary variable or document history. Reference that cell outside the
+table by its qualified coordinates. Repeated table-local labels and explicit
+sigils follow the usual shared membership-index model, confined to that table.
+
+A formula can read any cell in the same table, including a later row. It can
+also read ordinary variables and completed table cells established before the
+table opens. Ordinary formulas outside tables still cannot read ahead. Use
+explicit arithmetic such as `R2C1 + R5C3 + R8C2` for noncontiguous selections.
+
+Use the `t` family to aggregate the current table's memberships:
+
+| Document function | Table-local function |
+| --- | --- |
+| `sum:ex` | `sumt:ex` |
+| `avg:ex` | `avgt:ex` |
+| `count:ex` | `countt:ex` |
+| `min:ex` | `mint:ex` |
+| `max:ex` | `maxt:ex` |
+| `median:ex` | `mediant:ex` |
+| `list:ex` | `listt:ex` |
+
+These functions work only inside a table. They share existing precision, type
+rules, empty-selection behavior, and filters: `sumt:ex{food}{!estimate}` selects
+only matching table-local members. The same sigil in another table is independent.
+There are no `sumt@ex` or `sumt:>` forms; use `:` and the current table's group.
+
+Memberships are collected before evaluation. Selected cells become dependencies
+of the aggregate, regardless of their position. Filters are applied before those
+dependencies are resolved. A failed selected cell fails the aggregate; it is not
+silently omitted. An aggregate result can join another table-local group, but
+including itself in its own selection is a circular-reference error. A filter
+that explicitly excludes it avoids that dependency. Table aggregates do not
+implicitly exclude other aggregate results from their selected memberships.
+
+```markdown
+Existing:ex = `=7`
+
+`=table:expenses`
+
+| Item | Amount |
+| --- | --- |
+| Food | 25:ex |
+| Fuel | 40:ex |
+| Total | `=sumt:ex` |
+
+`=bottom`
+
+Before export = `=sum:ex`
+Expenses:ex = `=expensesR4C2`
+After export = `=sum:ex`
+```
+
+The table total is 65. The ordinary total remains 7 until the explicit
+`Expenses:ex` declaration contributes one record, producing 72. That declaration
+joins only its own implicit label history and explicit sigils; it does not inherit
+the source cell's memberships. Exporting a cell carrying `secret` without adding
+`:secret` to the new declaration does not create an ordinary `secret` membership.
+
+Ordinary aggregate expressions inside tables still read the incoming cascade
+snapshot: `sum:ex` in this example reads 7. Explicit successful `sum@ex` reads
+retain their closing behavior for the incoming local accumulation. Table-local
+`t` functions never close document accumulations. A table does not create or
+replace an ordinary regional record, so `sum:>` continues to read the latest
+ordinary region, or reports `unknown-region` if none exists.
+
+Range and whole-column shorthand, external formulas that write into cells,
+and reusable column formulas are not implemented.
+
+### Errors and editing
+
+Missing cells, malformed grids, circular dependencies, and failed dependencies
+produce errors instead of partial numeric results. Empty and text cells can be
+copied as text, but cannot participate in arithmetic or numeric aggregates.
+Unit conversions share the existing conversion evaluator; unit-bearing results
+can be copied but not used as scalar arithmetic inputs or numeric aggregates.
+
+At most 32 successive cell-reference links are allowed. A wider sum of many
+independent cells is allowed; it does not consume that depth allowance. Circular
+references are detected on the active dependency path. Arithmetic additionally
+limits nested parentheses, unary operations, and powers to depth 64.
+
+References always mean their written coordinates. Reordering rows or columns
+can change which values they select. Formulas are not rewritten, and the plugin
+does not infer stale intent from valid numbers or maintain cell movement history.
+Reading View renders results without provenance badges; Live Preview reveals
+formula source at the cursor, and Source Mode preserves the full Markdown.
+
+Live Preview also refreshes results inside retained table widgets when another
+cell changes, using the current editor text. Switching to Reading View is not
+required to recalculate a dependent cell.

@@ -3,6 +3,7 @@ import {
 	AbstractInputSuggest,
 	Editor,
 	MarkdownPostProcessorContext,
+	MarkdownRenderChild,
 	MarkdownView,
 	Menu,
 	Modal,
@@ -33,6 +34,15 @@ import {
 } from "./src/calculations/types";
 import { parseAggregate } from "./src/calculations/aggregate";
 import { evaluateDocument } from "./src/document/evaluation-index";
+import {
+	EMBED_SELECTOR,
+	watchEmbeddedRendering,
+} from "./src/document/embed-rendering";
+import {
+	createResultIdentifier,
+	refreshRenderedResults,
+	RENDERED_RESULT_SELECTOR,
+} from "./src/document/rendered-results";
 import { DecimalValue, ExactDecimal } from "./src/calculations/decimal";
 import {
 	isFileEligible,
@@ -1195,6 +1205,11 @@ export default class ObsidianQuantitiesPlugin extends Plugin {
 		settingsKey: string;
 		index: DocumentEvaluationIndex;
 	};
+	private sourceRefreshVersions = new Map<string, number>();
+	private pendingResultRefreshes = new Map<
+		string,
+		{ source: string; frame: number; ownerWindow: Window }
+	>();
 
 	async onload() {
 		await this.loadSettings();
@@ -1283,6 +1298,24 @@ export default class ObsidianQuantitiesPlugin extends Plugin {
 				void this.followRenamedFile(file, oldPath);
 			}),
 		);
+		this.registerEvent(
+			this.app.workspace.on("editor-change", (editor, info) => {
+				if (info.file)
+					this.scheduleResultRefresh(info.file.path, editor.getValue());
+			}),
+		);
+		this.registerEvent(
+			this.app.vault.on("modify", (file) => {
+				if (file instanceof TFile && file.extension === "md")
+					void this.refreshSavedResults(file);
+			}),
+		);
+		this.register(() => {
+			for (const refresh of this.pendingResultRefreshes.values())
+				refresh.ownerWindow.cancelAnimationFrame(refresh.frame);
+			this.pendingResultRefreshes.clear();
+			this.sourceRefreshVersions.clear();
+		});
 
 		this.addSettingTab(new ObsidianQuantitiesSettingTab(this.app, this));
 		this.registerEditorExtension([
@@ -1631,6 +1664,70 @@ export default class ObsidianQuantitiesPlugin extends Plugin {
 				});
 			}
 		});
+	}
+
+	scheduleResultRefresh(path: string, source: string): void {
+		this.sourceRefreshVersions.set(
+			path,
+			(this.sourceRefreshVersions.get(path) ?? 0) + 1,
+		);
+		const pending = this.pendingResultRefreshes.get(path);
+		if (pending) {
+			pending.source = source;
+			return;
+		}
+		const ownerWindow =
+			this.app.workspace.containerEl.ownerDocument.defaultView ?? window;
+		const refresh = { source, frame: 0, ownerWindow };
+		refresh.frame = ownerWindow.requestAnimationFrame(() => {
+			this.pendingResultRefreshes.delete(path);
+			this.refreshRenderedSource(path, refresh.source);
+		});
+		this.pendingResultRefreshes.set(path, refresh);
+	}
+
+	refreshRenderedSource(
+		path: string,
+		source: string,
+		root?: HTMLElement,
+	): void {
+		this.sourceRefreshVersions.set(
+			path,
+			(this.sourceRefreshVersions.get(path) ?? 0) + 1,
+		);
+		const pending = this.pendingResultRefreshes.get(path);
+		if (pending) pending.source = source;
+		if (!this.isFileEligible(path, source)) return;
+		const roots = new Set<HTMLElement>(root ? [root] : []);
+		this.app.workspace.iterateAllLeaves((leaf) =>
+			roots.add(leaf.view.containerEl),
+		);
+		const targets = [...roots].filter((container) =>
+			Array.from(container.querySelectorAll("[data-quantities-source]")).some(
+				(element) => element.getAttribute("data-quantities-source") === path,
+			),
+		);
+		if (!targets.length) return;
+		const index = this.evaluateDocument(source);
+		for (const container of targets)
+			refreshRenderedResults(container, index, path);
+	}
+
+	async refreshSavedResults(file: TFile): Promise<void> {
+		const current = openEditorSource(file.path, this);
+		if (current !== undefined) {
+			this.scheduleResultRefresh(file.path, current);
+			return;
+		}
+		const version = (this.sourceRefreshVersions.get(file.path) ?? 0) + 1;
+		this.sourceRefreshVersions.set(file.path, version);
+		try {
+			const text = await this.app.vault.read(file);
+			if (this.sourceRefreshVersions.get(file.path) === version)
+				this.scheduleResultRefresh(file.path, text);
+		} catch (error) {
+			console.error("Quantities source refresh failed", error);
+		}
 	}
 }
 
@@ -2480,9 +2577,54 @@ function createObsidianQuantitiesLivePreviewExtension(
 	return ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;
+			private frame: number | undefined;
+			private observer: MutationObserver;
 
-			constructor(view: EditorView) {
+			constructor(private view: EditorView) {
 				this.decorations = buildInlineCodeDecorations(view, plugin);
+				// Table widgets are owned by Obsidian, rather than our CM decorations.
+				// Also handle asynchronous Markdown rendering after an editor update.
+				this.observer = new MutationObserver((mutations) => {
+					if (
+						mutations.some((mutation) =>
+							Array.from(mutation.addedNodes).some(
+								(node) =>
+									node.nodeType === 1 &&
+									((node as Element).matches(RENDERED_RESULT_SELECTOR) ||
+										(node as Element).querySelector(RENDERED_RESULT_SELECTOR)),
+							),
+						)
+					)
+						this.scheduleTableRefresh();
+				});
+				this.observer.observe(view.dom, { childList: true, subtree: true });
+				this.scheduleTableRefresh();
+			}
+
+			private scheduleTableRefresh() {
+				if (this.frame !== undefined) return;
+				this.frame = (
+					this.view.dom.ownerDocument.defaultView ?? window
+				).requestAnimationFrame(() => {
+					this.frame = undefined;
+					const file = this.view.state.field(editorInfoField, false)?.file;
+					const source = this.view.state.doc.toString();
+					if (
+						!file ||
+						!this.view.state.field(editorLivePreviewField, false) ||
+						!plugin.isFileEligible(file.path, source)
+					)
+						return;
+					plugin.refreshRenderedSource(file.path, source, this.view.dom);
+				});
+			}
+
+			destroy() {
+				this.observer.disconnect();
+				if (this.frame !== undefined)
+					(
+						this.view.dom.ownerDocument.defaultView ?? window
+					).cancelAnimationFrame(this.frame);
 			}
 
 			update(update: ViewUpdate) {
@@ -2497,6 +2639,7 @@ function createObsidianQuantitiesLivePreviewExtension(
 					plugin.livePreviewRenderingChanged(update)
 				) {
 					this.decorations = buildInlineCodeDecorations(update.view, plugin);
+					this.scheduleTableRefresh();
 				}
 			}
 		},
@@ -2626,6 +2769,41 @@ function buildInlineCodeDecorations(
 	const documentDiagnostics = new Map(
 		evaluationIndex.diagnostics().map((item) => [item.offset, item]),
 	);
+	// Plain table cells have no backticks for the inline-code pass below to find.
+	for (const { source: cell, outcome } of evaluationIndex.entries()) {
+		if (
+			!cell.rawCell ||
+			outcome.kind === "not-applicable" ||
+			!view.visibleRanges.some(
+				(range) => cell.to >= range.from && cell.from <= range.to,
+			)
+		)
+			continue;
+		if (
+			cell.from === cell.to ||
+			selectionRanges.some(
+				(selection) => selection.from <= cell.to && selection.to >= cell.from,
+			)
+		)
+			continue;
+		if (
+			outcome.kind === "success" &&
+			!cell.declaration?.groups.length &&
+			!cell.content.trimStart().startsWith(plugin.settings.expressionMarker)
+		)
+			continue;
+		decorations.push(
+			Decoration.replace({
+				widget:
+					outcome.kind === "error"
+						? new ObsidianQuantitiesErrorWidget(
+								outcome.diagnostic.message,
+								generation,
+							)
+						: new ObsidianQuantitiesResultWidget(outcome.display, generation),
+			}).range(cell.from, cell.to),
+		);
+	}
 
 	for (const range of view.visibleRanges) {
 		const startLine = view.state.doc.lineAt(range.from);
@@ -2706,15 +2884,68 @@ function buildInlineCodeDecorations(
 	return Decoration.set(decorations, true);
 }
 
-async function renderInlineCodeConversions(
+const observedRenderRoots = new WeakSet<HTMLElement>();
+
+class EmbeddedCalculationRenderChild extends MarkdownRenderChild {
+	private stop?: () => void;
+	constructor(
+		element: HTMLElement,
+		private render: () => Promise<void>,
+	) {
+		super(element);
+	}
+	onload(): void {
+		this.stop = watchEmbeddedRendering(this.containerEl, this.render);
+	}
+	onunload(): void {
+		this.stop?.();
+		observedRenderRoots.delete(this.containerEl);
+	}
+}
+
+export async function renderInlineCodeConversions(
 	element: HTMLElement,
 	ctx: MarkdownPostProcessorContext,
 	plugin: ObsidianQuantitiesPlugin,
+	observeEmbeds = true,
 ) {
-	const codeElements = Array.from(element.querySelectorAll("code")).filter(
-		(codeElement) => !codeElement.closest("pre"),
-	);
+	if (
+		observeEmbeds &&
+		typeof ctx.addChild === "function" &&
+		!observedRenderRoots.has(element)
+	) {
+		observedRenderRoots.add(element);
+		ctx.addChild(
+			new EmbeddedCalculationRenderChild(element, () =>
+				renderInlineCodeConversions(element, ctx, plugin, false),
+			),
+		);
+	}
+	const currentEmbed = element.matches(EMBED_SELECTOR)
+		? element
+		: element.closest<HTMLElement>(EMBED_SELECTOR);
 	const renderSource = await getRenderSource(element, ctx, plugin);
+	if (currentEmbed && !renderSource) return;
+	const embeddedChildren = Array.from(
+		element.querySelectorAll<HTMLElement>(EMBED_SELECTOR),
+	).filter(
+		(embed) =>
+			(embed.parentElement?.closest(EMBED_SELECTOR) ?? null) === currentEmbed,
+	);
+	for (const embed of embeddedChildren) {
+		const nestedContext =
+			currentEmbed && renderSource
+				? (Object.assign(Object.create(ctx), {
+						sourcePath: renderSource.path,
+					}) as MarkdownPostProcessorContext)
+				: ctx;
+		await renderInlineCodeConversions(embed, nestedContext, plugin, false);
+	}
+	const codeElements = Array.from(element.querySelectorAll("code")).filter(
+		(codeElement) =>
+			!codeElement.closest("pre") &&
+			codeElement.closest(EMBED_SELECTOR) === currentEmbed,
+	);
 	const sourceText = renderSource?.text ?? null;
 	const sectionStartOffset = renderSource?.from ?? null;
 	const sectionEndOffset = renderSource?.to ?? null;
@@ -2724,6 +2955,10 @@ async function renderInlineCodeConversions(
 		plugin.isFileEligible(renderSource.path, sourceText)
 			? plugin.evaluateDocument(sourceText)
 			: null;
+	const identifyResult =
+		evaluationIndex && renderSource
+			? createResultIdentifier(evaluationIndex, renderSource.path)
+			: () => {};
 	const sectionEntries =
 		evaluationIndex && sectionStartOffset !== null && sectionEndOffset !== null
 			? evaluationIndex
@@ -2741,12 +2976,55 @@ async function renderInlineCodeConversions(
 		(evaluationIndex?.structures() ?? []).map((item) => item.source.from),
 	);
 	let entryCursor = 0;
+	// Match cells before rendering inline code changes their text. Only raw numeric
+	// or formula cells are replaced; Markdown labels and links retain their DOM.
+	const cellEntries = sectionEntries.filter((entry) => entry.source.tableCell);
+	let cellCursor = 0;
+	for (const cellElement of Array.from(element.querySelectorAll("th, td"))) {
+		if (cellElement.closest(EMBED_SELECTOR) !== currentEmbed) continue;
+		const text = (cellElement.textContent ?? "").trim();
+		const codeText = cellElement.querySelector("code")?.textContent;
+		const entryIndex = cellEntries.findIndex(
+			(entry, index) =>
+				index >= cellCursor &&
+				(entry.source.rawCell
+					? entry.source.content === text
+					: entry.source.content.replace(/\\\|/g, "|") === codeText),
+		);
+		if (entryIndex < 0) continue;
+		cellCursor = entryIndex + 1;
+		const entry = cellEntries[entryIndex];
+		if (!entry.source.rawCell) continue;
+		if (entry.outcome.kind === "not-applicable") continue;
+		if (
+			entry.outcome.kind === "success" &&
+			!entry.source.declaration?.groups.length &&
+			!entry.source.content
+				.trimStart()
+				.startsWith(plugin.settings.expressionMarker)
+		)
+			continue;
+		const result = createResultSpan(
+			entry.outcome.kind === "error"
+				? entry.outcome.diagnostic.message
+				: entry.outcome.display,
+			entry.outcome.kind === "error"
+				? "obsidian-quantities-error"
+				: "obsidian-quantities-result",
+		);
+		identifyResult(result, entry.source);
+		cellElement.replaceChildren(result);
+	}
 
 	for (const codeElement of codeElements) {
 		const codeText = codeElement.textContent ?? "";
 		const entryIndex = sectionEntries.findIndex(
 			(entry, index) =>
-				index >= entryCursor && entry.source.content === codeText,
+				index >= entryCursor &&
+				!entry.source.rawCell &&
+				(entry.source.tableCell
+					? entry.source.content.replace(/\\\|/g, "|")
+					: entry.source.content) === codeText,
 		);
 		if (entryIndex < 0) continue;
 		entryCursor = entryIndex + 1;
@@ -2778,12 +3056,12 @@ async function renderInlineCodeConversions(
 			continue;
 		}
 		if (outcome.kind === "error") {
-			codeElement.replaceWith(
-				createResultSpan(
-					outcome.diagnostic.message,
-					"obsidian-quantities-error",
-				),
+			const result = createResultSpan(
+				outcome.diagnostic.message,
+				"obsidian-quantities-error",
 			);
+			identifyResult(result, sectionEntries[entryIndex].source);
+			codeElement.replaceWith(result);
 			continue;
 		}
 
@@ -2795,6 +3073,7 @@ async function renderInlineCodeConversions(
 			outcome.display,
 			"obsidian-quantities-result",
 		);
+		identifyResult(result, sectionEntries[entryIndex].source);
 		codeElement.replaceWith(result);
 	}
 }
@@ -2843,7 +3122,7 @@ export async function getRenderSource(
 	ctx: MarkdownPostProcessorContext,
 	plugin: ObsidianQuantitiesPlugin,
 ): Promise<RenderSource | null> {
-	const embedSelector = ".internal-embed[src], .internal-embed[data-src]";
+	const embedSelector = EMBED_SELECTOR;
 	const embed = element.matches(embedSelector)
 		? element
 		: element.closest<HTMLElement>(embedSelector);
@@ -2851,13 +3130,11 @@ export async function getRenderSource(
 		embed?.getAttribute("src") ?? embed?.getAttribute("data-src")
 	)?.trim();
 	if (embedSource) {
-		const resolved = await resolveEmbeddedRenderSource(
-			embedSource,
-			ctx.sourcePath,
-			plugin,
-		);
-		if (resolved) return resolved;
+		return resolveEmbeddedRenderSource(embedSource, ctx.sourcePath, plugin);
 	}
+	// A newly mounted embed may acquire its source attribute in a later pass.
+	// Never interpret its formulas using the host's variables while it is pending.
+	if (embed) return null;
 
 	const file = plugin.app.vault.getAbstractFileByPath(ctx.sourcePath);
 	if (!(file instanceof TFile)) {
@@ -2904,11 +3181,10 @@ async function resolveEmbeddedRenderSource(
 	plugin: ObsidianQuantitiesPlugin,
 ): Promise<RenderSource | null> {
 	const link = parseLinktext(embedSource);
-	const embeddedFile = plugin.app.metadataCache.getFirstLinkpathDest(
-		link.path,
-		sourcePath,
-	);
-	if (!embeddedFile) return null;
+	const embeddedFile = link.path
+		? plugin.app.metadataCache.getFirstLinkpathDest(link.path, sourcePath)
+		: plugin.app.vault.getAbstractFileByPath(sourcePath);
+	if (!(embeddedFile instanceof TFile)) return null;
 	const text = await readVaultFile(embeddedFile, plugin);
 	if (text === null) return null;
 	if (!link.subpath)
@@ -2926,18 +3202,44 @@ async function resolveEmbeddedRenderSource(
 }
 
 function embeddedWikiLinkSource(text: string): string | null {
-	return text.match(/!\[\[([^\]\n]+)\]\]/u)?.[1]?.trim() ?? null;
+	// Only a standalone embed can identify a detached transclusion section.
+	// A larger host section may contain embeds alongside its own declarations.
+	return (
+		text
+			.trim()
+			.match(/^!\[\[([^\]\n]+)\]\]$/u)?.[1]
+			?.trim() ?? null
+	);
 }
 
 async function readVaultFile(
 	file: TFile,
 	plugin: ObsidianQuantitiesPlugin,
 ): Promise<string | null> {
+	const current = openEditorSource(file.path, plugin);
+	if (current !== undefined) return current;
 	try {
 		return await plugin.app.vault.cachedRead(file);
 	} catch {
 		return null;
 	}
+}
+
+function openEditorSource(
+	path: string,
+	plugin: ObsidianQuantitiesPlugin,
+): string | undefined {
+	let source: string | undefined;
+	plugin.app.workspace?.iterateAllLeaves?.((leaf) => {
+		if (
+			source === undefined &&
+			leaf.view instanceof MarkdownView &&
+			leaf.view.file?.path === path &&
+			leaf.view.getMode() === "source"
+		)
+			source = leaf.view.editor.getValue();
+	});
+	return source;
 }
 
 function getLineStartOffset(text: string, lineNumber: number): number {
@@ -3013,31 +3315,62 @@ export function planMarkerUpdate(
 	}
 	let changed = 0;
 	let ambiguous = 0;
-	const text = source.replace(
-		/`([^`\n]+)`/g,
-		(whole, content: string, offset: number) => {
-			const leadingWhitespace = content.slice(
-				0,
-				content.length - content.trimStart().length,
-			);
-			const trimmed = content.trimStart();
-			if (!trimmed.startsWith(from)) return whole;
-			const expression = trimmed.slice(from.length).trim();
-			const declaration =
-				extractAssignmentName(source.slice(0, offset)) !== null;
-			const aggregate = parseAggregate(expression).kind === "success";
-			const structural = /^(?:top|bottom)$/iu.test(
-				expression.normalize("NFKC"),
-			);
-			const conversion = parseConversion(expression, settings) !== null;
-			if (!declaration && !aggregate && !structural && !conversion) {
-				ambiguous++;
-				return whole;
-			}
-			changed++;
-			return `\`${leadingWhitespace}${to}${trimmed.slice(from.length)}\``;
-		},
-	);
+	const previousIndex = evaluateDocument(source, {
+		marker: from,
+		formatNumber: (value, places = 0) =>
+			formatNumber(value, settings.precision, places),
+	});
+	const ownedOffsets = new Set([
+		...previousIndex.structures().map((entry) => entry.source.from),
+		...previousIndex
+			.entries()
+			.filter((entry) => entry.source.tableCell && !entry.source.rawCell)
+			.map((entry) => entry.source.from),
+	]);
+	const edits: Array<{ from: number; to: number; text: string }> = [];
+	source.replace(/`([^`\n]+)`/g, (whole, content: string, offset: number) => {
+		const leadingWhitespace = content.slice(
+			0,
+			content.length - content.trimStart().length,
+		);
+		const trimmed = content.trimStart();
+		if (!trimmed.startsWith(from)) return whole;
+		const expression = trimmed.slice(from.length).trim();
+		const declaration = extractAssignmentName(source.slice(0, offset)) !== null;
+		const aggregate = parseAggregate(expression).kind === "success";
+		const structural = /^(?:top|bottom)$/iu.test(expression.normalize("NFKC"));
+		const conversion = parseConversion(expression, settings) !== null;
+		if (
+			!declaration &&
+			!aggregate &&
+			!structural &&
+			!conversion &&
+			!ownedOffsets.has(offset)
+		) {
+			ambiguous++;
+			return whole;
+		}
+		changed++;
+		edits.push({
+			from: offset,
+			to: offset + whole.length,
+			text: `\`${leadingWhitespace}${to}${trimmed.slice(from.length)}\``,
+		});
+		return whole;
+	});
+	for (const entry of previousIndex.entries()) {
+		if (!entry.source.rawCell || !entry.source.content.startsWith(from))
+			continue;
+		edits.push({
+			from: entry.source.from,
+			to: entry.source.to,
+			text: `${to}${entry.source.content.slice(from.length)}`,
+		});
+		changed++;
+	}
+	let text = source;
+	for (const edit of edits.sort((a, b) => b.from - a.from))
+		text = `${text.slice(0, edit.from)}${edit.text}${text.slice(edit.to)}`;
 	return { text, changed, ambiguous };
 }
 

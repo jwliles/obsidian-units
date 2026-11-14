@@ -84,3 +84,20 @@ the labels represented by those lists.
 clear. Currency conversion likewise remains outside the unit engine until an
 exchange-rate source, timestamp policy, caching model, and offline behavior are
 specified.
+
+## 5. Table extensions
+
+Coordinate-based tables and isolated table-local aggregates are implemented; see [tables.md](tables.md) and the
+[manual](MANUAL.md#table-calculations). Remaining directions include range and
+whole-column shorthand, reusable external formulas that write into cells, and
+optional named row/column references. None is part of current table syntax.
+
+A dependency inspector could extend the value trace with a separate sidebar or
+dialog, inspired by SolidWorks: outgoing arrows show dependencies and incoming
+arrows show dependents. This would cover ordinary declarations and table cells
+without drawing connections across a long note or adding Reading View badges.
+
+Incremental or persistent caches could reuse unchanged table results and
+recalculate affected dependencies. Their invalidation and storage design remains
+future work; current table evaluation uses bounded dependency resolution with
+per-evaluation memoization and the existing whole-source session cache.

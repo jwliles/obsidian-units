@@ -1,229 +1,140 @@
-# Table calculations: design exploration
+# Table calculations
 
-> This document records an evolving idea, not a specification or rule set.
-> Syntax, semantics, scope, and implementation details remain open to change.
+The user guide is [Table calculations](MANUAL.md#table-calculations); precise
+rules are in [Table-region evaluation](SEMANTICS.md#table-region-evaluation).
+This document records the implemented model and deferred ideas.
 
-## Goal
+## Core invariant
 
-Make Markdown tables more useful for presenting information that includes
-calculated values. When an input cell changes, a dependent result should be
-recalculated and rendered in its table cell. Quantities should provide this
-without turning into a general spreadsheet application or requiring duplicate
-declarations outside the table.
+**Table calculations are locally aggregated but globally addressable.**
 
-For example, a table might contain quantity and price inputs and render a
-calculated total in another cell. It should also be possible to aggregate cells
-across rows or columns.
+Cells participate in table-local membership indexes and coordinate resolution.
+They never automatically create ordinary declaration records or join document
+global histories, local accumulations, regional aggregates, or implicit label
+histories. Reading a cell globally does not imply aggregate membership.
 
-The arithmetic itself is not the main design problem. The difficult part is
-identifying tables and defining references that remain understandable and safe
-when a table changes.
+A later ordinary declaration can explicitly export any cell value. The new record
+receives only its own implicit label history and explicitly attached sigils. It
+does not inherit or modify the source cell's memberships. This deliberately
+replaces the feature branch's earlier automatic-publication behavior.
 
-## A table as an exclusive calculation region
+## Regions, coordinates, and formulas
 
-A calculable table would be explicitly marked as a table region. The marker
-would opt the table into modified calculation behavior; ordinary Markdown
-tables would retain their current meaning.
+- `table:name` opens a named table; `table=name` is equivalent. `table` generates
+  an unused `tableN` name. `top=table` aliases `table:table`. `bottom` closes
+  either kind of region. Neither kind nests or overlaps another region.
+- Each region contains one rectangular Markdown table. The top-left displayed
+  cell is R1C1, including the header row. The delimiter row is not counted.
+  Meaningful labels are unnecessary; empty headers are supported.
+- Numeric coordinates identify cells internally and in formulas. Inside a table,
+  `R2C4` selects its cell; outside tables, it selects that position in the latest
+  completed table. `purchasesR2C4` selects the table named `purchases` explicitly.
+  Captured values stay unchanged. Missing or failed current cells never fall
+  back to an older table. References are absolute and case-insensitive.
+- Whole-cell inline formulas allow forward coordinate references within the same
+  table. Bare marked formulas are also supported. Ordinary variables and earlier
+  table values are available from the incoming cascade. Later ordinary
+  declarations and later tables are not.
+- Scalar arithmetic can explicitly select noncontiguous cells, for example
+  `R2C1 + R5C3 + R8C2`. Long source formulas are acceptable. Reading View needs
+  no provenance badges; Live Preview and Source Mode expose formulas.
+- Sigils such as `25:ex` or `` `=R3C1 * 2:ex` `` assign table-local memberships.
+  Labeled formulas such as `` Fee:ex = `=R3C1 * 2` `` provide local label histories,
+  not ordinary variables. Outside the table, use coordinate references.
 
-The table region would be exclusive:
+## Table-local functions
 
-- table regions could not nest;
-- an ordinary regional scope could not open inside a table region;
-- expressions in the region would use table reference rules;
-- leaving the table would restore ordinary document evaluation rules; and
-- table cells would not accidentally become ordinary declarations or group
-  members.
+The `t` suffix selects table-local memberships using the existing colon grammar:
 
-This does not necessarily require a separate calculation engine. The existing
-arithmetic, decimal, unit, formatting, outcome, diagnostic, and rendering code
-could remain shared. A table evaluation context would add table structure,
-cell references, collections, dependencies, and table-specific diagnostics.
+| Ordinary | Table-local |
+| --- | --- |
+| `sum:ex` | `sumt:ex` |
+| `avg:ex` | `avgt:ex` |
+| `count:ex` | `countt:ex` |
+| `min:ex` | `mint:ex` |
+| `max:ex` | `maxt:ex` |
+| `median:ex` | `mediant:ex` |
+| `list:ex` | `listt:ex` |
 
-The form of the table-region marker is not yet decided.
+Table functions operate only inside their current table. Equal sigils in different
+tables remain independent. They share ordinary precision, filtering, contributor
+ordering, type restrictions, and empty-selection rules. Filters use the same OR,
+AND, and exclusion clauses, for example `sumt:ex{food}{!estimate}`. There are no
+table-local `@`, `:>`, or result-collection `[]` forms.
 
-## Reference identity: place, not name
+Memberships are indexed before evaluation, so a total can appear before its
+members. Selected cells become dependencies after filtering. Failed selected
+cells fail the aggregate instead of silently disappearing. An aggregate result
+can itself carry memberships; selecting itself is a cycle, including indirect
+cycles through other formulas. A filter can explicitly exclude the result cell.
+There is no automatic exclusion of aggregate-containing table members.
 
-Displayed row and column names should be separate from calculation identity.
-Renaming a column from `Amount` to `Total` must not break its formulas, require
-rebinding, or produce a stale-reference warning. A heading is presentation,
-not a binder.
+## Ordinary cascade boundary
 
-References would therefore be based on locations within the table. Possible
-reference categories include:
+Ordinary aggregates inside tables read incoming document memberships. Successful
+ordinary `@` reads retain closure behavior for the incoming local accumulation;
+table-local functions never read or close document accumulations. Table completion
+exports coordinate lookups, not ordinary records, and does not create or replace
+an ordinary regional record. `sum:>` continues to select the latest ordinary
+region, or errors if none exists.
 
-- a cell relative to the formula cell;
-- an absolute cell location within the table;
-- a row or column location; and
-- a positional range used as an aggregate input.
+With an incoming ordinary `ex` total of 7 and sibling values `25:ex` and `40:ex`:
 
-The exact notation is undecided. R1C1-like references, Org-style row/column
-references, and other forms are possibilities rather than requirements.
+- `sumt:ex` inside the table returns 65, regardless of cell order.
+- `sum:ex` inside and after the table remains 7.
+- An ordinary `Expenses:ex` declaration reading the total contributes one record,
+  making `sum:ex` return 72.
 
-Location-based references make the distinction between edits important:
+Fixtures [18](tests/18-cell-membership-and-history.md) and
+[21](tests/21-table-aggregate-snapshot.md) establish isolation, independent table
+memberships, preserved ordinary regions, and explicit export without membership
+transfer.
 
-- changing a cell value should recalculate dependent results;
-- changing a displayed heading should have no calculation effect; and
-- inserting, deleting, or moving rows or columns may change what a location
-  denotes and therefore requires structural-change detection.
+## Errors and bounded work
 
-## Structural changes should be detected, not repaired silently
+The parser preserves source offsets, handles optional outer pipes, alignment
+markers, escaped pipes, and code spans, and rejects ambiguous row widths. Regions
+cannot contain unrelated prose, fences, comments, or external formula definitions.
+Existing arithmetic, decimal, conversion, diagnostic, and rendering code is shared.
 
-The engine should not rewrite formulas or reinterpret references merely
-because table structure changed. When an edit could cause a reference to point
-somewhere different, Quantities should alert the user that the table is no
-longer structurally as it was when the reference was established.
+Circular dependencies are detected on the active path. At most 32 successive
+coordinate or aggregate-member links are allowed, including paths through cached
+results. Broad selections do not consume that chain allowance. Arithmetic parser
+nesting is separately bounded to 64. Failures yield no partial numeric results.
 
-This is closer to working with an Excel table while automatic intervention is
-disabled: ordinary value changes can be recalculated, but structural changes
-that affect reference meaning require review.
+Literal text and empty cells are addressable without automatic memberships.
+Labeled or sigilled text-valued formulas can participate in `listt`; numeric
+reducers reject text and unit-bearing values under existing rules. Empty cells
+are text rather than implicit zero. Unknown groups, missing references, malformed
+tables, failed dependencies, and circular references produce diagnostics.
 
-Potential reference states are:
+References always mean their written coordinates. Valid numbers cannot reveal
+unintended edits, so there is no movement history, automatic formula rewriting,
+or stale-reference detection. A future move-aware feature must update visible
+reference text when following moved contents.
 
-- **valid**: the reference still denotes the established location;
-- **stale**: the table structure changed and the binding needs review; and
-- **broken**: the referenced location no longer exists.
+## Deferred work
 
-The user, not the engine, should decide whether to accept a new structure,
-change the formula, or restore the table. Detecting valid-but-changed bindings
-will require retaining enough information about the table's prior structure.
-How and where that information is retained is still an open design question.
+- Range, row, column, and arbitrary cell-collection shorthand.
+- Named row or column references, requiring a distinct reference kind and current
+  name lookup; whether implicit movement of named targets is desirable remains open.
+- Org-style external formulas that write into destination cells or reusable column
+  placeholders. Existing external formulas read cells and render their own result.
+- A SolidWorks-inspired dependency/formula inspector in a sidebar or dialog, with
+  outgoing arrows to dependencies and incoming arrows from dependents.
+- Incremental and persistent result caches. Reuse unchanged results and invalidate
+  affected dependencies using source/edit information where useful; design this
+  after measuring performance, without duplicating the full note unnecessarily.
 
-## Formula and result placement
+## Validation
 
-The rendered result should appear in the cell that owns it. Two possible forms
-are worth exploring.
+`tests/tables.test.ts` covers parsing, coordinates, bounded dependencies, types,
+markers, and cascade boundaries. `tests/table-aggregates.test.ts` covers all seven
+`t` functions, filters, composite expressions, independent scopes, failed members,
+cycles, filtered self-exclusion, depth limits, and explicit export.
+`tests/tables-rendering.test.ts` covers result/error replacement and Markdown
+preservation. `tests/tables-live-preview.test.ts` covers retained widgets, repeated
+edits, error recovery, source-offset changes, and embedded-note isolation.
 
-### Formula in the cell
-
-The cell contains its expression and Quantities renders the result at that
-source position:
-
-```markdown
-| Item | Quantity | Price | Total |
-| ---- | -------- | ----- | ----- |
-| Pens | 2        | 1.50  | `=<relative cell expression>` |
-```
-
-This is explicit and fits the current inline-expression rendering model.
-
-### Formula below the table with a cell placeholder
-
-A reusable formula could be written beneath the table and evaluated at one or
-more marked placeholders inside it. Each placeholder would provide both the
-row context and the exact source position at which to render the result.
-
-This could support calculated columns without repeating the complete formula
-in every row. A cell could potentially override a shared formula with a direct
-expression. The syntax for formulas and placeholders is not decided.
-
-A placeholder is preferable to rendering into an unmarked empty cell because
-it provides a stable, explicit source anchor for Live Preview and Reading View.
-
-## Table structure parser
-
-Before references can be resolved, Quantities needs a conservative source
-parser that produces a trustworthy rectangular table model. Parsing and
-evaluation should be separate stages.
-
-### 1. Find the marked table
-
-The table-region marker identifies where table calculation semantics are
-intended. A valid Markdown header and delimiter establish the beginning of the
-table; the Markdown table structure establishes its end.
-
-### 2. Parse rows and cells
-
-The parser must account for:
-
-- optional leading and trailing pipes;
-- alignment markers in the delimiter row;
-- escaped pipes;
-- pipes occurring inside Markdown constructs that do not delimit cells;
-- exact source offsets for every cell and expression; and
-- constructs excluded from ordinary expression scanning, such as fenced code
-  and HTML comments.
-
-### 3. Establish a rectangular grid
-
-The header and delimiter rows establish the column count. Each data row must
-map unambiguously to that grid. Missing or additional cells should produce a
-structural diagnostic rather than causing the parser to guess or shift cells.
-
-The resulting model might resemble:
-
-```ts
-interface ParsedTable {
-	from: number;
-	to: number;
-	columnCount: number;
-	headers: TableCell[];
-	rows: TableRow[];
-}
-
-interface TableCell {
-	row: number;
-	column: number;
-	from: number;
-	to: number;
-	content: string;
-}
-```
-
-### 4. Validate before evaluating
-
-The complete table should be parsed and structurally validated before any cell
-formula is evaluated. If the grid is ambiguous, calculation should stop with a
-specific diagnostic rather than risk reading the wrong cell.
-
-Table expressions must also be separated from ordinary inline-expression
-evaluation so that the same expression is not evaluated twice under different
-rules.
-
-## Table evaluation context
-
-Once a valid grid exists, a table context could expose:
-
-- table boundaries;
-- the current formula cell;
-- current row and column locations;
-- resolution of relative and absolute references;
-- row, column, and range collections for aggregation;
-- dependency information and cycle diagnostics; and
-- outcomes indexed by source offset for existing rendering paths.
-
-The existing evaluator could consume resolved scalar values and aggregate
-results. Table-only behavior should be isolated behind the table context rather
-than distributed as unrelated special cases throughout the arithmetic parser.
-
-## Influences, not prescriptions
-
-Org-mode demonstrates table-local formulas, positional references, ranges, and
-formula definitions outside displayed cells. Excel tables demonstrate a useful
-conceptual distinction among a table, its data body, its columns, its current
-row, and its totals. Both are useful references, but neither syntax or behavior
-must be copied.
-
-In particular, Excel can rewrite structured references because it owns the
-workbook and its editing operations. Quantities operates on ordinary Markdown
-that may be edited by any tool, so silent reference rewriting would be less
-reliable and less appropriate.
-
-## Open questions
-
-- What syntax marks an exclusive table region?
-- What notation identifies relative cells, absolute cells, rows, columns, and
-  ranges?
-- How are data rows distinguished from a totals row or other special rows?
-- How are reusable formulas and their placeholders written?
-- What structural information must be retained to detect changed bindings?
-- Where should that information live so notes remain portable?
-- When should a structurally stale table stop evaluation versus render prior
-  results with a warning?
-- What are the rules for empty, text, quantity, and erroneous cells in an
-  aggregate?
-- Which dependencies may refer forward, and how are cycles reported?
-- Which parts belong in the first useful implementation?
-
-The immediate foundation is a reliable, offset-preserving Markdown table
-parser. Reference syntax and evaluation rules should be designed against that
-model rather than embedded into an ad hoc line parser.
+`npm test` runs all unit and Markdown fixtures; `npm run build` type-checks and
+bundles the plugin. No optimization or inspector is required for basic tables.

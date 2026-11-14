@@ -80,7 +80,7 @@ active groups. Filters change selection but do not change what is closed.
 Regional structure is separately balanced because position itself is
 membership. Aggregate-containing declarations remain regional members but are
 excluded from regional aggregate selection to avoid subtotal duplication.
-`top` and `bottom` are reserved after identifier normalization.
+`top`, `bottom`, and `table` are reserved after identifier normalization.
 
 ## Filters
 
@@ -98,8 +98,8 @@ error for `avg`, `median`, `min`, and `max`.
 ## Evaluation and errors
 
 Evaluation is top-down. Only successful preceding declarations participate.
-There are no forward references, and later declarations do not rewrite earlier
-results. Failed declarations do not replace a previous successful variable or
+Forward references are confined to explicit table regions; later ordinary
+declarations do not rewrite earlier results. Failed declarations do not replace a previous successful variable or
 join histories and groups.
 
 Aggregate results may be assigned to labels and reused as variables. Recursive
@@ -116,8 +116,7 @@ Headings, lists, blockquotes, and blank lines are presentation only. Fenced
 code blocks and HTML comments are excluded from scanning. Pipe-separated
 ledger fields are deliberately supported because calculation-oriented notes
 often place dates or annotations beside declarations. Formal Markdown tables
-are not a supported host; incidental resemblance to ledger syntax is not a
-language guarantee.
+become coordinate-based calculation hosts only inside explicit table regions.
 
 Live Preview and Reading View share the same document evaluation model. Reading
 View conceals declaration sigils and valid `top` and `bottom` markers because
@@ -168,3 +167,46 @@ explicit inline expression marker in participating notes.
   forms, and `list:>[]`.
 - A `mode` aggregate, unless a use case establishes its tie semantics.
 - Currency as either presentation or a semantic value type.
+
+## Table regions and bounded dependencies
+
+Tables add a second explicit region namespace, opened with `table` and closed
+with the shared `bottom`. Neither type of region nests. Numeric coordinates
+identify cells without requiring meaningful headers. The top-left displayed
+cell is R1C1, including Markdown's header row. Named tables export qualified
+coordinate variables for later ordinary declarations.
+
+Forward references are the primary benefit over the ordinary cascade. Resolve
+only table cell dependencies ahead of source order, detect cycles on the active
+path, and cap successive links at 32. Track cached result heights so evaluation
+order cannot bypass that cap. Arithmetic parser nesting has a separate 64-level
+guard. Table formulas read a stable incoming cascade snapshot for ordinary
+variables and aggregates. Table-local `t` functions resolve selected sibling
+members as dependencies, applying filters before traversal. This preserves
+forward references without making membership depend on visit order.
+
+Table isolation is a calculation-model boundary: cells are globally addressable
+by coordinates but never automatically create ordinary declaration records.
+Their sigils and implicit label/coordinate histories remain table-local. They do
+not enter global histories, local accumulations, or ordinary regional members,
+and table completion does not replace the latest ordinary region. A labeled cell
+is not an ordinary variable alias.
+
+`sumt`, `avgt`, `countt`, `mint`, `maxt`, `mediant`, and `listt` reuse ordinary
+reducers and filter syntax against the current table's membership index. A
+selected cell is a dependency, including when it contains another aggregate.
+Self-selection is a cycle, not a reason to omit aggregate results. This model
+supersedes the feature branch's original automatic publication at `bottom`.
+
+An outside declaration explicitly exports a value into the ordinary cascade.
+It receives only its own label history and explicit sigils; it does not inherit
+source memberships. With incoming `ex` totaling 7 and table-local members 25 and
+40, `sumt:ex` returns 65, ordinary `sum:ex` remains 7, and exporting the total as
+`Expenses:ex` produces 72. Fixtures 18 and 21 lock down that distinction.
+
+Positional references always read the coordinates shown. Valid numbers cannot
+reveal unintended moves, so stale-reference detection and automatic rewriting
+are not prerequisites. Named row/column references, shared external cell
+formulas, dependency inspectors, and incremental/persistent caches remain future
+work. Reading View needs no provenance badges. The immediate implementation
+prioritizes correct bounded table evaluation using existing rendering paths.

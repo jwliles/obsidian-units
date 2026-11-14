@@ -27,6 +27,7 @@ export interface ScalarExpressionNode {
 
 export type StructuralNode =
 	| { kind: "region-top"; name?: string; nameSource?: string }
+	| { kind: "region-table"; name?: string; nameSource?: string }
 	| { kind: "region-bottom" };
 
 export type ExpressionNode = AggregateExpressionNode | ScalarExpressionNode;

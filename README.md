@@ -4,8 +4,10 @@ Obsidian Quantities is a calculation language that lives naturally inside your
 notes. It began with unit conversion, grew into a practical calculator for
 recipes and everyday quantities, and now supports variables and scoped
 aggregation for ledger-like, Soulver-style calculations. Markdown remains
-readable source: only explicitly allowed files and marked inline code belong to the plugin, and
-headings or layout never acquire hidden calculation meaning.
+readable source: only explicitly allowed files and marked inline code or declared tables belong
+to the plugin, and
+headings or layout never acquire hidden calculation meaning. Explicit table
+regions add coordinate-based formulas with forward cell references.
 
 ```markdown
 Trip distance: `=5 mi to km`
@@ -48,7 +50,8 @@ eligibility**, run **Enable Quantities for current file**, or add
 - Converts length, area, mass, volume, speed, acceleration, data, time, pressure, energy, power, and temperature.
 - Converts between mass and volume using configurable material densities.
 - Evaluates arithmetic with exact decimal values, variables, parentheses, exponents, scientific notation, and implicit multiplication.
-- Evaluates declarations from top to bottom with clear unknown-variable and forward-reference errors.
+- Evaluates ordinary declarations from top to bottom with clear unknown-variable and forward-reference errors.
+- Calculates explicitly declared Markdown tables with R1C1 cell references, bounded forward dependencies, isolated sigils, and table-local aggregates.
 - Aggregates successful declarations with `sum`, `count`, `avg`, `median`, `min`, and `max`, or displays contributors with `list`.
 - Filters groups with OR, AND, and exclusion clauses.
 - Closes local accumulations explicitly when an `@` aggregate reads them.
@@ -115,7 +118,7 @@ Final = `=sum:>`
 ```
 
 `sum:>` reads the active region, or the latest completed region after
-`bottom`. Reads do not close a region. The `top` and `bottom` names are reserved
+`bottom`. Reads do not close a region. The `top`, `bottom`, and `table` names are reserved
 for regional structure. Reading View conceals these markers and declaration
 sigils as calculation metadata. Source Mode always exposes them; Live Preview
 reveals source at the cursor.
@@ -142,6 +145,34 @@ Remaining = `=Budget-sum:ex`
 Projected = `=sum:ex+25`
 ```
 
+## Table calculations
+
+```markdown
+`=table:costs`
+
+| Item | Amount |
+| --- | ---: |
+| Total | `=sumt:ex` |
+| Materials | 12.50:ex |
+| Shipping | 7.25:ex |
+
+`=bottom`
+
+Total:ex = `=costsR2C2`
+Expenses = `=sum@ex`
+```
+
+Both results are 19.75. `sumt:ex` selects only this table's memberships; cells
+never automatically join ordinary histories or accumulations. The explicit
+`Total:ex` declaration adds one ordinary record. The top-left displayed cell is
+R1C1; the delimiter row
+is not counted. Tables allow forward cell references, while the surrounding
+cascade stays sequential. Regions do not nest. Cell dependencies are limited
+to 32 links, with explicit errors for cycles and excessive depth. Coordinates
+always read their current positions; edits do not rewrite references or produce
+stale-reference warnings. See the [table guide](MANUAL.md#table-calculations)
+for membership, evaluation boundaries, and supported syntax.
+
 ## Expression markers and plugin compatibility
 
 The marker defaults to `=` and can be changed in plugin settings. If it is changed to `~`, expressions must begin with `~`:
@@ -157,7 +188,9 @@ Custom markers are a practical way to avoid an inline syntax collision, but the 
 
 Rendered note, heading, and block embeds evaluate against the complete embedded
 source note, so their calculations retain the same values they have when read
-directly. Very small non-zero arithmetic and conversion results switch to
+directly, including nested or asynchronously mounted embedded content. Source
+edits refresh retained results in both the source note and its open embeds.
+Very small non-zero arithmetic and conversion results switch to
 compact scientific notation when fixed notation would require more than ten
 decimal places.
 

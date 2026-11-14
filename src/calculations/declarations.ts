@@ -1,8 +1,8 @@
 import { normalizeLabel, normalizeSigil } from "./normalize";
-import { Declaration, EvaluationDiagnostic } from "./types";
+import type { Declaration, EvaluationDiagnostic } from "./types";
 
 const MAX_SIGIL_LENGTH = 64;
-const RESERVED_NAMES = new Set(["top", "bottom"]);
+const RESERVED_NAMES = new Set(["top", "bottom", "table"]);
 
 export type DeclarationParseOutcome =
 	| { kind: "none" }
@@ -41,7 +41,7 @@ export function parseDeclaration(
 		);
 
 	const parts = raw.split(":");
-	const label = parts.shift()!.trim();
+	const label = parts.shift()?.trim();
 	if (!label)
 		return error(
 			"invalid-label",
