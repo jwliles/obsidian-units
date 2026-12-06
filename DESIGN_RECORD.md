@@ -12,9 +12,9 @@ implementation defects are tracked in [DEFECTS.md](DEFECTS.md).
 ## Explicit ownership
 
 Plugin expressions begin with the configured marker inside inline code. The
-default is `=`. Unmarked inline code remains ordinary Markdown. Declarations
-use a whitespace-surrounded assignment delimiter and occupy either the current
-line or the final ledger field. One declaration per line is supported.
+default is `=`. Unmarked inline code remains ordinary Markdown. Declarations use
+a whitespace-surrounded assignment delimiter and occupy either the current line
+or the final ledger field. One declaration per line is supported.
 
 Labels may contain normalized whitespace but not structural `:` or `=`
 characters. Attached colons introduce sigils. Sigils are case-insensitive after
@@ -55,8 +55,8 @@ variable state never enters the embedded evaluation.
 
 The August projections ledger establishes the required behavior. Several
 distinctly labeled expenses are followed by a `Total` line. Inferring closure
-from a later unqualified declaration of the same label cannot delimit that
-shape and caused confirmed cross-period bleed.
+from a later unqualified declaration of the same label cannot delimit that shape
+and caused confirmed cross-period bleed.
 
 The selected rule gives punctuation an operational meaning:
 
@@ -70,17 +70,17 @@ The selected rule gives punctuation an operational meaning:
   `function:>name` after closure.
 - `FUNCTION:>[]` combines first-level, root-only results of the same numeric
   aggregate function within the selected current region.
-- `list` reuses ordinary aggregate selection but returns contributor labels as
-  a text value; numeric use of that text fails explicitly.
+- `list` reuses ordinary aggregate selection but returns contributor labels as a
+  text value; numeric use of that text fails explicitly.
 
-Closure belongs to the aggregate expression, not to the label `Total` and not
-to Markdown headings. An unrelated bare declaration cannot accidentally close
+Closure belongs to the aggregate expression, not to the label `Total` and not to
+Markdown headings. An unrelated bare declaration cannot accidentally close
 active groups. Filters change selection but do not change what is closed.
 
-Regional structure is separately balanced because position itself is
-membership. Aggregate-containing declarations remain regional members but are
-excluded from regional aggregate selection to avoid subtotal duplication.
-`top`, `bottom`, and `table` are reserved after identifier normalization.
+Regional structure is separately balanced because position itself is membership.
+Aggregate-containing declarations remain regional members but are excluded from
+regional aggregate selection to avoid subtotal duplication. `top`, `bottom`, and
+`table` are reserved after identifier normalization.
 
 ## Filters
 
@@ -99,8 +99,8 @@ error for `avg`, `median`, `min`, and `max`.
 
 Evaluation is top-down. Only successful preceding declarations participate.
 Forward references are confined to explicit table regions; later ordinary
-declarations do not rewrite earlier results. Failed declarations do not replace a previous successful variable or
-join histories and groups.
+declarations do not rewrite earlier results. Failed declarations do not replace
+a previous successful variable or join histories and groups.
 
 Aggregate results may be assigned to labels and reused as variables. Recursive
 or order-sensitive aggregate membership must still be rejected where it would
@@ -112,18 +112,18 @@ being resolved.
 
 ## Markdown and rendering
 
-Headings, lists, blockquotes, and blank lines are presentation only. Fenced
-code blocks and HTML comments are excluded from scanning. Pipe-separated
-ledger fields are deliberately supported because calculation-oriented notes
-often place dates or annotations beside declarations. Formal Markdown tables
-become coordinate-based calculation hosts only inside explicit table regions.
+Headings, lists, blockquotes, and blank lines are presentation only. Fenced code
+blocks and HTML comments are excluded from scanning. Pipe-separated ledger
+fields are deliberately supported because calculation-oriented notes often place
+dates or annotations beside declarations. Formal Markdown tables become
+coordinate-based calculation hosts only inside explicit table regions.
 
 Live Preview and Reading View share the same document evaluation model. Reading
 View conceals declaration sigils and valid `top` and `bottom` markers because
 they carry calculation metadata rather than prose or values. This cleanup is
-strictly presentational: Source Mode exposes complete syntax continuously,
-Live Preview follows Obsidian's normal render/reveal behavior, the Markdown is
-never rewritten, and diagnostics remain visible.
+strictly presentational: Source Mode exposes complete syntax continuously, Live
+Preview follows Obsidian's normal render/reveal behavior, the Markdown is never
+rewritten, and diagnostics remain visible.
 
 ## Aggregate spelling and boundaries
 
@@ -134,8 +134,8 @@ also establishes useful tie behavior.
 
 Named aggregate targets terminate at arithmetic operators even without
 whitespace. Compact calculator expressions such as `sum:ex+10` are therefore
-natural and unambiguous; the corresponding tradeoff is that arithmetic
-operators and parentheses are unavailable in membership names.
+natural and unambiguous; the corresponding tradeoff is that arithmetic operators
+and parentheses are unavailable in membership names.
 
 An evaluated declaration explicitly records whether its own parsed expression
 contains an aggregate. Regional reads can then exclude aggregate-containing
@@ -149,12 +149,12 @@ default. Vault-relative exact paths and case-sensitive globs invert that
 default. File and recursive folder decisions created from commands or context
 menus are stored in plugin `data.json` and override the default and exceptions;
 an exact file decision takes precedence over a containing folder decision, and
-the most specific folder decision wins. A boolean `quantities` frontmatter
-value is always final.
+the most specific folder decision wins. A boolean `quantities` frontmatter value
+is always final.
 
-Path-rooted exceptions and stored decisions follow file and folder renames.
-This keeps ordinary code notes outside the evaluator without weakening the
-explicit inline expression marker in participating notes.
+Path-rooted exceptions and stored decisions follow file and folder renames. This
+keeps ordinary code notes outside the evaluator without weakening the explicit
+inline expression marker in participating notes.
 
 ## Deferred work
 
@@ -172,8 +172,8 @@ explicit inline expression marker in participating notes.
 
 Tables add a second explicit region namespace, opened with `table` and closed
 with the shared `bottom`. Neither type of region nests. Numeric coordinates
-identify cells without requiring meaningful headers. The top-left displayed
-cell is R1C1, including Markdown's header row. Named tables export qualified
+identify cells without requiring meaningful headers. The top-left displayed cell
+is R1C1, including Markdown's header row. Named tables export qualified
 coordinate variables for later ordinary declarations.
 
 Forward references are the primary benefit over the ordinary cascade. Resolve
@@ -198,11 +198,11 @@ selected cell is a dependency, including when it contains another aggregate.
 Self-selection is a cycle, not a reason to omit aggregate results. This model
 supersedes the feature branch's original automatic publication at `bottom`.
 
-An outside declaration explicitly exports a value into the ordinary cascade.
-It receives only its own label history and explicit sigils; it does not inherit
+An outside declaration explicitly exports a value into the ordinary cascade. It
+receives only its own label history and explicit sigils; it does not inherit
 source memberships. With incoming `ex` totaling 7 and table-local members 25 and
-40, `sumt:ex` returns 65, ordinary `sum:ex` remains 7, and exporting the total as
-`Expenses:ex` produces 72. Fixtures 18 and 21 lock down that distinction.
+40, `sumt:ex` returns 65, ordinary `sum:ex` remains 7, and exporting the total
+as `Expenses:ex` produces 72. Fixtures 18 and 21 lock down that distinction.
 
 Positional references always read the coordinates shown. Valid numbers cannot
 reveal unintended moves, so stale-reference detection and automatic rewriting

@@ -1,8 +1,8 @@
 # Quantities Future Ideas
 
-This file contains only unimplemented directions. `SEMANTICS.md` and
-`MANUAL.md` define current behavior, while `DESIGN_RECORD.md` preserves the
-rationale for settled decisions.
+This file contains only unimplemented directions. `SEMANTICS.md` and `MANUAL.md`
+define current behavior, while `DESIGN_RECORD.md` preserves the rationale for
+settled decisions.
 
 ## 1. Provenance / value trace
 
@@ -54,8 +54,8 @@ average of members: (10 + 20 + 100) / 3 = 43.3333…
 `FUNCTION:>[]` already implements the first model within one region by
 collecting finished, root-only results of the same function. Multi-region
 selection would implement the second model: resolve regions, union declaration
-identities, apply filters once, then aggregate once. Overlapping selections
-must not count the same declaration twice.
+identities, apply filters once, then aggregate once. Overlapping selections must
+not count the same declaration twice.
 
 No syntax is settled. Braces should remain membership filters, and there is no
 demonstrated need for an all-regions selector.
@@ -73,10 +73,10 @@ sum:[vendor,other]
 list:>[]
 ```
 
-They should not be introduced until a use case establishes both their scope
-and their interaction with ordinary filters. In particular, `list:>[]` is
-ambiguous between listing declarations whose values are lists and flattening
-the labels represented by those lists.
+They should not be introduced until a use case establishes both their scope and
+their interaction with ordinary filters. In particular, `list:>[]` is ambiguous
+between listing declarations whose values are lists and flattening the labels
+represented by those lists.
 
 ## 4. Deferred aggregate functions
 
@@ -87,10 +87,11 @@ specified.
 
 ## 5. Table extensions
 
-Coordinate-based tables and isolated table-local aggregates are implemented; see [tables.md](tables.md) and the
-[manual](MANUAL.md#table-calculations). Remaining directions include range and
-whole-column shorthand, reusable external formulas that write into cells, and
-optional named row/column references. None is part of current table syntax.
+Coordinate-based tables and isolated table-local aggregates are implemented; see
+[tables.md](tables.md) and the [manual](MANUAL.md#table-calculations). Remaining
+directions include range and whole-column shorthand, reusable external formulas
+that write into cells, and optional named row/column references. None is part of
+current table syntax.
 
 A dependency inspector could extend the value trace with a separate sidebar or
 dialog, inspired by SolidWorks: outgoing arrows show dependencies and incoming

@@ -1,6 +1,10 @@
 # Obsidian Quantities Manual
 
-Obsidian Quantities evaluates explicit calculations inside single-backtick inline code spans. It supports unit conversion, arithmetic, reusable variables, note-wide groups, local accumulations, positional regions, and explicit calculation tables. Ordinary calculations are evaluated from top to bottom within the current note; explicit table regions allow forward cell references.
+Obsidian Quantities evaluates explicit calculations inside single-backtick
+inline code spans. It supports unit conversion, arithmetic, reusable variables,
+note-wide groups, local accumulations, positional regions, and explicit
+calculation tables. Ordinary calculations are evaluated from top to bottom
+within the current note; explicit table regions allow forward cell references.
 
 This manual describes the selected language behavior. The grouped-calculation
 evaluator follows [SEMANTICS.md](SEMANTICS.md); see
@@ -9,8 +13,8 @@ evaluator follows [SEMANTICS.md](SEMANTICS.md); see
 ## Quick start
 
 Quantities defaults to **No files**. First add the note's exact vault path or a
-glob matching it under **Settings → Obsidian Quantities → File eligibility**, use
-the enable command, or add `quantities: true` to the note's frontmatter.
+glob matching it under **Settings → Obsidian Quantities → File eligibility**,
+use the enable command, or add `quantities: true` to the note's frontmatter.
 
 With the default expression marker, `=`, write:
 
@@ -26,13 +30,16 @@ Total Expenses = `=sum:ex`
 Grocery Expenses = `=sum:ex{gr}`
 ```
 
-In Live Preview and Reading View, the inline expressions render as their results. In Source Mode, they remain ordinary Markdown text.
+In Live Preview and Reading View, the inline expressions render as their
+results. In Source Mode, they remain ordinary Markdown text.
 
-The marker is intentional. Ordinary inline code such as `` `npm test` `` is never treated as a calculation.
+The marker is intentional. Ordinary inline code such as `` `npm test` `` is
+never treated as a calculation.
 
 ## Expression marker
 
-The expression marker identifies inline code owned by Obsidian Quantities. Its default value is `=`.
+The expression marker identifies inline code owned by Obsidian Quantities. Its
+default value is `=`.
 
 ```markdown
 `=2 + 2`
@@ -40,7 +47,9 @@ The expression marker identifies inline code owned by Obsidian Quantities. Its d
 Total = `=sum:ex`
 ```
 
-The marker is configurable in **Settings → Obsidian Quantities → Expression marker**. It is exact and case-sensitive. It may contain 1–16 characters, but cannot contain whitespace or backticks.
+The marker is configurable in **Settings → Obsidian Quantities → Expression
+marker**. It is exact and case-sensitive. It may contain 1–16 characters, but
+cannot contain whitespace or backticks.
 
 If the marker is changed to `~`, the same expressions become:
 
@@ -50,11 +59,22 @@ If the marker is changed to `~`, the same expressions become:
 Total = `~sum:ex`
 ```
 
-After a marker change, expressions using the old marker no longer calculate. Declarations still retain their declaration syntax, but they have no evaluated value until their inline expression uses the active marker. When Obsidian Quantities recognizes a declaration using the previous marker, it reports an incorrect-marker diagnostic instead of silently treating its value as zero.
+After a marker change, expressions using the old marker no longer calculate.
+Declarations still retain their declaration syntax, but they have no evaluated
+value until their inline expression uses the active marker. When Obsidian
+Quantities recognizes a declaration using the previous marker, it reports an
+incorrect-marker diagnostic instead of silently treating its value as zero.
 
-Use the command **Update Quantities markers in current file** to migrate recognized expressions in the active note from the previous marker to the active marker. The command updates declarations, aggregates, and conversions. It deliberately leaves ambiguous standalone arithmetic unchanged because another plugin may own it.
+Use the command **Update Quantities markers in current file** to migrate
+recognized expressions in the active note from the previous marker to the active
+marker. The command updates declarations, aggregates, and conversions. It
+deliberately leaves ambiguous standalone arithmetic unchanged because another
+plugin may own it.
 
-The previous marker is retained so the migration command can identify what to replace. If plugin settings are not synchronized across devices, notes using a customized marker may not be portable until the other device is configured the same way.
+The previous marker is retained so the migration command can identify what to
+replace. If plugin settings are not synchronized across devices, notes using a
+customized marker may not be portable until the other device is configured the
+same way.
 
 ## File eligibility
 
@@ -96,24 +116,26 @@ Obsidian Quantities renders calculations in:
 - Reading View
 
 Embedded notes, headings, and blocks are evaluated in the context of their
-source note. Declarations preceding an embedded heading remain available to
-that heading, while variables in the host note do not alter the transcluded
-result.
+source note. Declarations preceding an embedded heading remain available to that
+heading, while variables in the host note do not alter the transcluded result.
 
 Nested embeds resolve relative links from their containing source note. Formulas
 and table results inside embeds render independently of identical expressions in
-the host, including content mounted after the host's initial render pass.
-An unresolved embed is left unchanged until its source can be resolved; it never
+the host, including content mounted after the host's initial render pass. An
+unresolved embed is left unchanged until its source can be resolved; it never
 borrows the host's variables. Eligibility is checked against each source note.
 
-Changes to a source note refresh its retained results and matching embeds in open
-notes, including dependencies outside the embedded heading or block. New embeds
-use unsaved text from an open source editor when available. Saved-file changes
-refresh from the current file rather than retaining an older cached result.
+Changes to a source note refresh its retained results and matching embeds in
+open notes, including dependencies outside the embedded heading or block. New
+embeds use unsaved text from an open source editor when available. Saved-file
+changes refresh from the current file rather than retaining an older cached
+result.
 
 Source Mode always shows the Markdown source.
 
-In Live Preview, placing the cursor in a calculation reveals its source so it can be edited. Its rendered result and diagnostic are temporarily suppressed while the cursor intersects that code span.
+In Live Preview, placing the cursor in a calculation reveals its source so it
+can be edited. Its rendered result and diagnostic are temporarily suppressed
+while the cursor intersects that code span.
 
 Reading View conceals non-prose calculation metadata: declaration sigils and
 valid regional `top`, `table`, and `bottom` markers. For example,
@@ -123,17 +145,22 @@ carrying a warning or error is shown as that diagnostic rather than concealed.
 This cleanup is strictly presentational. It does not modify Markdown source,
 parsing, evaluation, or membership. Source Mode exposes the complete syntax
 continuously. Live Preview follows Obsidian's normal render/reveal behavior and
-exposes calculation source when the cursor enters it.
-If a concealed structural marker was the only content in its paragraph or list
-item, Reading View also removes that empty presentation container.
+exposes calculation source when the cursor enters it. If a concealed structural
+marker was the only content in its paragraph or list item, Reading View also
+removes that empty presentation container.
 
-Use **Toggle rendered calculations in active editor** to turn rendered calculations on or off for the active editor.
+Use **Toggle rendered calculations in active editor** to turn rendered
+calculations on or off for the active editor.
 
-Markdown headings, lists, blockquotes, emphasis, and other presentation structure do not define calculation scope. Calculations render the same way in plain text and heavily structured Markdown. Obsidian Quantities ignores expressions inside fenced code blocks and HTML comments.
+Markdown headings, lists, blockquotes, emphasis, and other presentation
+structure do not define calculation scope. Calculations render the same way in
+plain text and heavily structured Markdown. Obsidian Quantities ignores
+expressions inside fenced code blocks and HTML comments.
 
 ## Result display modes
 
-An expression normally replaces the complete inline code span with its result. Add a display suffix to control what is shown:
+An expression normally replaces the complete inline code span with its result.
+Add a display suffix to control what is shown:
 
 ```markdown
 `=5 ft to cm`          → 152.4 cm
@@ -142,11 +169,13 @@ An expression normally replaces the complete inline code span with its result. A
 `=5 ft to cm | unit`   → cm
 ```
 
-`result` is the default. `value` shows only the numeric value. `unit` shows only the formatted unit.
+`result` is the default. `value` shows only the numeric value. `unit` shows only
+the formatted unit.
 
 ## Unit conversions
 
-A conversion contains a number, source unit, conversion separator, and target unit:
+A conversion contains a number, source unit, conversion separator, and target
+unit:
 
 ```markdown
 `=5 ft to cm`
@@ -157,9 +186,11 @@ A conversion contains a number, source unit, conversion separator, and target un
 
 The supported separators are `to`, `as`, `in`, and `->`.
 
-Unit names and abbreviations are case-insensitive where applicable. A trailing plural `s` is accepted when it unambiguously forms a supported unit name.
+Unit names and abbreviations are case-insensitive where applicable. A trailing
+plural `s` is accepted when it unambiguously forms a supported unit name.
 
-Conversions reject incompatible dimensions, unknown units, malformed quantities, and non-finite results.
+Conversions reject incompatible dimensions, unknown units, malformed quantities,
+and non-finite results.
 
 ### Material density conversions
 
@@ -170,7 +201,8 @@ Density-aware conversions can translate between mass and volume:
 `=100 g of flour to ml`
 ```
 
-The material must exist in the configured density table. Density values can be added and edited in plugin settings.
+The material must exist in the configured density table. Density values can be
+added and edited in plugin settings.
 
 ## Arithmetic
 
@@ -211,13 +243,15 @@ A declaration gives an evaluated expression a label:
 CAC = `=135.00`
 ```
 
-The whitespace-surrounded assignment ` = ` is significant. Plain text without an active marked expression is not a valued declaration:
+The whitespace-surrounded assignment ` = ` is significant. Plain text without an
+active marked expression is not a valued declaration:
 
 ```markdown
 CAC = `135.00`
 ```
 
-The second example displays ordinary inline code and does not assign a value to `CAC`.
+The second example displays ordinary inline code and does not assign a value to
+`CAC`.
 
 Reference a previously evaluated numeric declaration by label:
 
@@ -227,7 +261,9 @@ Tax = `=Subtotal * 0.0825`
 Total = `=Subtotal + Tax`
 ```
 
-Variable lookup is top-down. A reference uses the latest successful preceding declaration with that normalized label. There are no forward references outside explicit table regions.
+Variable lookup is top-down. A reference uses the latest successful preceding
+declaration with that normalized label. There are no forward references outside
+explicit table regions.
 
 ```markdown
 Rate = `=10`
@@ -238,7 +274,9 @@ Second = `=Rate * 2`
 
 `First` is 20 and `Second` is 40.
 
-Labels are matched case-insensitively, Unicode-normalized, and with whitespace normalized. Common Markdown formatting around the declaration label is ignored. Labels cannot contain structural declaration characters such as `:` or `=`.
+Labels are matched case-insensitively, Unicode-normalized, and with whitespace
+normalized. Common Markdown formatting around the declaration label is ignored.
+Labels cannot contain structural declaration characters such as `:` or `=`.
 
 A self-reference that has no earlier successful value is an error:
 
@@ -246,11 +284,16 @@ A self-reference that has no earlier successful value is an error:
 Amount = `=Amount + 1`
 ```
 
-Only successful declarations enter the variable environment. An error does not replace the last valid value.
+Only successful declarations enter the variable environment. An error does not
+replace the last valid value.
 
 ### Declaration boundaries
 
-Outside table regions, Obsidian Quantities recognizes one declaration per line. Outside a table region, a declaration can appear as the line's main content or in the final ledger-style field after the last pipe. Inside a table region, each cell can hold a table-local value or formula. Common list markers are ignored when locating the label.
+Outside table regions, Obsidian Quantities recognizes one declaration per line.
+Outside a table region, a declaration can appear as the line's main content or
+in the final ledger-style field after the last pipe. Inside a table region, each
+cell can hold a table-local value or formula. Common list markers are ignored
+when locating the label.
 
 ```markdown
 - CAC = `=135.00`
@@ -258,10 +301,12 @@ Outside table regions, Obsidian Quantities recognizes one declaration per line. 
 ```
 
 Pipe-delimited ledger lines are supported. Explicit table regions support
-Markdown table cells as isolated values with table-local memberships; see [table calculations](#table-calculations).
-Tables outside those regions do not gain cell-coordinate semantics.
+Markdown table cells as isolated values with table-local memberships; see
+[table calculations](#table-calculations). Tables outside those regions do not
+gain cell-coordinate semantics.
 
-The inline calculation associated with the declaration must be the declaration value, not unrelated inline code elsewhere on the line.
+The inline calculation associated with the declaration must be the declaration
+value, not unrelated inline code elsewhere on the line.
 
 ## Declaration histories and groups
 
@@ -274,9 +319,9 @@ OG&E:ex = `=200.00`
 Walmart:ex:gr = `=100.00`
 ```
 
-These declarations create ordinary variables named `CAC`, `OG&E`, and
-`Walmart`. Each record belongs to its implicit label history (`cac`, `og&e`, or
-`walmart`) and also to the explicit `ex` and, where present, `gr` groups.
+These declarations create ordinary variables named `CAC`, `OG&E`, and `Walmart`.
+Each record belongs to its implicit label history (`cac`, `og&e`, or `walmart`)
+and also to the explicit `ex` and, where present, `gr` groups.
 
 ```markdown
 Total CAC = `=sum:cac`
@@ -300,15 +345,14 @@ If implicit and explicit memberships overlap, aggregates deduplicate by
 declaration identity. `CAC:cac:ex` is valid but normally unnecessary.
 
 Sigils are case-insensitive and Unicode-normalized. They cannot contain
-whitespace, arithmetic operators, parentheses, or the structural characters
-used by the grammar. Duplicate sigils on one declaration are counted only
-once.
+whitespace, arithmetic operators, parentheses, or the structural characters used
+by the grammar. Duplicate sigils on one declaration are counted only once.
 
 ## Local accumulations
 
-Each history or group also has a current local accumulation. A declaration
-joins the active local accumulation for every history and sigil to which it
-belongs, opening one when necessary.
+Each history or group also has a current local accumulation. A declaration joins
+the active local accumulation for every history and sigil to which it belongs,
+opening one when necessary.
 
 An `@` aggregate reads and then closes the queried local accumulation:
 
@@ -328,16 +372,16 @@ Second period = `=sum@ex`
 `sum:ex` after both periods is 1300.00.
 
 Closure is selective. `sum@ex` closes only `ex`; other local histories and
-groups remain active. Filters affect the returned selection but still close
-the queried accumulation as a whole. Bare declarations and unrelated labels
-do not close anything merely by appearing.
+groups remain active. Filters affect the returned selection but still close the
+queried accumulation as a whole. Bare declarations and unrelated labels do not
+close anything merely by appearing.
 
 If no accumulation is active, local aggregates re-evaluate the most recently
 closed accumulation's preserved declaration records. The closing function's
-numeric result is not cached as the accumulation: a block closed with `avg`
-can subsequently be read with `min`, `max`, `count`, or different filters.
-These reads do not reopen it. A new matching declaration starts a fresh member
-set. If no matching accumulation has ever existed, the evaluator reports an
+numeric result is not cached as the accumulation: a block closed with `avg` can
+subsequently be read with `min`, `max`, `count`, or different filters. These
+reads do not reopen it. A new matching declaration starts a fresh member set. If
+no matching accumulation has ever existed, the evaluator reports an
 unknown-local-group error. Older closed accumulations are not addressable by
 index or name.
 
@@ -368,17 +412,17 @@ Regional reads do not close the region. While a region is active, `sum:>` reads
 its successful declarations. After `bottom`, it rereads the latest completed
 region. A read before any region exists is an error.
 
-`top` while a region is active and `bottom` while none is active are errors.
-An active ordinary region at end of file produces a warning; an unclosed table
-is an error. The `top`, `bottom`, and `table` keywords are case-insensitive and reserved as normalized labels, sigils, variable names,
-aggregate targets, and filter terms; multiword names such as `Top Amount`
-remain valid.
+`top` while a region is active and `bottom` while none is active are errors. An
+active ordinary region at end of file produces a warning; an unclosed table is
+an error. The `top`, `bottom`, and `table` keywords are case-insensitive and
+reserved as normalized labels, sigils, variable names, aggregate targets, and
+filter terms; multiword names such as `Top Amount` remain valid.
 
 A name becomes readable only after its region closes. It is normalized in its
 own namespace and may therefore match an ordinary variable or sigil. Region
-names cannot be reused. Forward reads and named reads while that region is
-still active are errors; use plain `:>` for the active region. Filters on a
-named read select memberships within that completed region.
+names cannot be reused. Forward reads and named reads while that region is still
+active are errors; use plain `:>` for the active region. Filters on a named read
+select memberships within that completed region.
 
 Every aggregate function and filter works with `:>`:
 
@@ -405,12 +449,12 @@ OpenAI Total = `=sum:openai`
 Discretionary = `=sum:>[]`
 ```
 
-The outer function selects only declarations whose entire expression is the
-same ordinary aggregate function. Thus `sum:>[]` selects pure `sum` results,
-while `sum:x + 10`, a variable reference, a pure `avg`, and an earlier
-`sum:>[]` result are excluded. All six numeric functions support this form.
-Filters such as `sum:>[]{approved}` inspect the subtotal declarations rather
-than the declarations consumed by their inner sums. `list:>[]` is not defined.
+The outer function selects only declarations whose entire expression is the same
+ordinary aggregate function. Thus `sum:>[]` selects pure `sum` results, while
+`sum:x + 10`, a variable reference, a pure `avg`, and an earlier `sum:>[]`
+result are excluded. All six numeric functions support this form. Filters such
+as `sum:>[]{approved}` inspect the subtotal declarations rather than the
+declarations consumed by their inner sums. `list:>[]` is not defined.
 
 ## Aggregate functions
 
@@ -442,7 +486,8 @@ Use one colon for a global group and `@` for a local accumulation:
 `=max@cac`
 ```
 
-Aggregates use only successful preceding declarations. An unknown base group or local accumulation is an error rather than zero.
+Aggregates use only successful preceding declarations. An unknown base group or
+local accumulation is an error rather than zero.
 
 For a known group with no members remaining after filtering:
 
@@ -451,7 +496,9 @@ For a known group with no members remaining after filtering:
 - `list` returns an empty string.
 - `avg`, `median`, `min`, and `max` report an empty-aggregate error.
 
-Only dimensionless numeric declarations can be used by numeric aggregates. Unit-bearing quantities and text values are rejected as numeric aggregate members.
+Only dimensionless numeric declarations can be used by numeric aggregates.
+Unit-bearing quantities and text values are rejected as numeric aggregate
+members.
 
 `list` is the exception: it returns selected declaration labels in document
 order, joined with a comma and space, and does not inspect their values:
@@ -478,7 +525,8 @@ Remaining = `=Budget-sum:ex`
 Arithmetic operators terminate the preceding aggregate target and therefore
 cannot appear in sigil or aggregate-target names.
 
-An aggregate result may be assigned to an unqualified label and reused as a variable:
+An aggregate result may be assigned to an unqualified label and reused as a
+variable:
 
 ```markdown
 Expense Total = `=sum:ex`
@@ -525,11 +573,14 @@ Examples:
 `=count@cac{card,cash}`
 ```
 
-The base group must exist. A filter sigil does not need a separate declaration; it can simply match no members.
+The base group must exist. A filter sigil does not need a separate declaration;
+it can simply match no members.
 
 ## Evaluation order and precision
 
-The note is evaluated in document order. Each expression can see only successful declarations and group entries above it. Reading View, Live Preview, and transclusions share the same document-level evaluation model.
+The note is evaluated in document order. Each expression can see only successful
+declarations and group entries above it. Reading View, Live Preview, and
+transclusions share the same document-level evaluation model.
 
 Quantities parses decimal literals and unit factors as decimal values rather
 than binary floating-point numbers. Evaluation uses a 40-significant-digit,
@@ -538,9 +589,21 @@ binary floating-point residue. Results that exceed that context, including
 non-terminating division and non-integer powers, are rounded explicitly. Exact
 zero is always presented as unsigned zero.
 
-Numeric literals retain their written decimal scale where possible. Variables preserve their scale. Arithmetic and aggregate output preserve useful input scale up to the configured decimal precision. A finite non-zero result is never rendered as zero: when the configured precision would show only zeros, Quantities extends the display just far enough to reveal the first significant digit. If that digit would occur beyond ten decimal places, Quantities uses compact rendered scientific notation such as `1.5 × 10⁻¹²`. This shared formatting rule also applies to unit and density conversions. `count` is always an integer.
+Numeric literals retain their written decimal scale where possible. Variables
+preserve their scale. Arithmetic and aggregate output preserve useful input
+scale up to the configured decimal precision. A finite non-zero result is never
+rendered as zero: when the configured precision would show only zeros,
+Quantities extends the display just far enough to reveal the first significant
+digit. If that digit would occur beyond ten decimal places, Quantities uses
+compact rendered scientific notation such as `1.5 × 10⁻¹²`. This shared
+formatting rule also applies to unit and density conversions. `count` is always
+an integer.
 
-Change the normal maximum displayed decimal places with **Decimal precision** in plugin settings. The allowed range is 0–10 and the default is 4. The non-zero safety rule may extend a result beyond that limit. Trailing zero behavior is influenced by the source values and operation rather than every result being forced to a fixed width.
+Change the normal maximum displayed decimal places with **Decimal precision** in
+plugin settings. The allowed range is 0–10 and the default is 4. The non-zero
+safety rule may extend a result beyond that limit. Trailing zero behavior is
+influenced by the source values and operation rather than every result being
+forced to a fixed width.
 
 ## Commands
 
@@ -548,7 +611,8 @@ Open the Command Palette to use:
 
 ### Convert units in selection or current line
 
-Converts a selected plain-text conversion, or the conversion on the current line, and replaces it with an equation-style result:
+Converts a selected plain-text conversion, or the conversion on the current
+line, and replaces it with an equation-style result:
 
 ```text
 5 ft to cm
@@ -560,11 +624,13 @@ becomes:
 5 ft = 152.4 cm
 ```
 
-The marker is not required because invoking the command explicitly supplies calculation intent.
+The marker is not required because invoking the command explicitly supplies
+calculation intent.
 
 ### Insert unit conversion result only
 
-Converts the selection or current-line conversion and replaces it with only the formatted result. It can also act on recognized inline expressions.
+Converts the selection or current-line conversion and replaces it with only the
+formatted result. It can also act on recognized inline expressions.
 
 ### Toggle rendered calculations in active editor
 
@@ -572,7 +638,9 @@ Temporarily toggles rendered calculations for the active editor.
 
 ### Update Quantities markers in current file
 
-Migrates recognized expressions in the active note from the stored previous marker to the current marker. A confirmation describes the affected file and marker change. Ambiguous standalone arithmetic is not rewritten.
+Migrates recognized expressions in the active note from the stored previous
+marker to the current marker. A confirmation describes the affected file and
+marker change. Ambiguous standalone arithmetic is not rewritten.
 
 ### Enable/Disable Quantities for current file
 
@@ -586,15 +654,20 @@ The calculator ribbon icon runs the current-line unit conversion action.
 
 ### Decimal precision
 
-Sets the normal maximum displayed decimal places from 0 through 10. Default: 4. Quantities may exceed this limit when necessary to prevent a non-zero value from appearing to be zero, or switch to scientific notation when more than ten fixed decimal places would be required.
+Sets the normal maximum displayed decimal places from 0 through 10. Default: 4.
+Quantities may exceed this limit when necessary to prevent a non-zero value from
+appearing to be zero, or switch to scientific notation when more than ten fixed
+decimal places would be required.
 
 ### Expression marker
 
-Sets the exact prefix that claims an inline code expression for Obsidian Quantities. Default: `=`.
+Sets the exact prefix that claims an inline code expression for Obsidian
+Quantities. Default: `=`.
 
 ### Render in Live Preview
 
-Controls whether marked calculations render automatically in Live Preview. Reading View rendering remains available.
+Controls whether marked calculations render automatically in Live Preview.
+Reading View rendering remains available.
 
 ### File eligibility
 
@@ -614,7 +687,8 @@ Overrides affect presentation, not conversion semantics.
 
 ### Material densities
 
-Adds or edits named material densities used by mass/volume conversions. Density units supported by the settings interface include:
+Adds or edits named material densities used by mass/volume conversions. Density
+units supported by the settings interface include:
 
 - g/ml
 - kg/m³
@@ -634,7 +708,8 @@ Densities are persisted with the other settings in `data.json`:
 }
 ```
 
-Hand-editing is supported by the data shape, but the settings interface is safer because it validates the name, value, and density unit.
+Hand-editing is supported by the data shape, but the settings interface is safer
+because it validates the name, value, and density unit.
 
 ## Supported unit categories
 
@@ -653,11 +728,13 @@ The converter includes units in these categories:
 - power
 - temperature
 
-Use common full names or abbreviations in expressions. The unit display setting controls how canonical results are rendered.
+Use common full names or abbreviations in expressions. The unit display setting
+controls how canonical results are rendered.
 
 ## Diagnostics and troubleshooting
 
-Obsidian Quantities reports calculation errors at the expression rather than silently substituting zero. Diagnostics include:
+Obsidian Quantities reports calculation errors at the expression rather than
+silently substituting zero. Diagnostics include:
 
 - unknown or malformed units
 - incompatible conversions
@@ -675,7 +752,8 @@ Obsidian Quantities reports calculation errors at the expression rather than sil
 - attempts to include unit-bearing or text values in numeric aggregates
 - attempts to attach aggregate results to groups
 
-If an aggregate unexpectedly reports an unknown group, check that at least one successful qualified declaration occurs above it and uses the active marker.
+If an aggregate unexpectedly reports an unknown group, check that at least one
+successful qualified declaration occurs above it and uses the active marker.
 
 If a declaration appears valid but later references cannot find it, check:
 
@@ -685,15 +763,24 @@ If a declaration appears valid but later references cannot find it, check:
 4. The reference appears below the declaration.
 5. The declaration is not inside a code fence or HTML comment.
 
-If a marked expression is visible rather than rendered in Live Preview, move the cursor outside it, confirm Live Preview rendering is enabled, and check whether rendering was toggled off for that editor.
+If a marked expression is visible rather than rendered in Live Preview, move the
+cursor outside it, confirm Live Preview rendering is enabled, and check whether
+rendering was toggled off for that editor.
 
 ## Compatibility with Dataview and other plugins
 
-The default `` `=` `` syntax can overlap with plugins that claim the same inline-code prefix. Set a different expression marker to give Obsidian Quantities a distinct namespace, then run **Update Quantities markers in current file** for each note you want to migrate.
+The default `` `=` `` syntax can overlap with plugins that claim the same
+inline-code prefix. Set a different expression marker to give Obsidian
+Quantities a distinct namespace, then run **Update Quantities markers in current
+file** for each note you want to migrate.
 
-Obsidian Quantities treats its configured marker as authoritative. After changing it, old-marker expressions do not continue calculating. This avoids having two active syntaxes with ambiguous ownership.
+Obsidian Quantities treats its configured marker as authoritative. After
+changing it, old-marker expressions do not continue calculating. This avoids
+having two active syntaxes with ambiguous ownership.
 
-Ordinary inline code and ambiguous old-marker arithmetic are left alone. Compatibility ultimately depends on the other plugin's own parsing and rendering rules.
+Ordinary inline code and ambiguous old-marker arithmetic are left alone.
+Compatibility ultimately depends on the other plugin's own parsing and rendering
+rules.
 
 ## Syntax reference
 
@@ -734,21 +821,24 @@ Display mode            `=5 ft to cm | value`
 - Numeric aggregation is limited to dimensionless numeric values; `list` may
   select declarations of any value type because it returns their labels.
 - Recursive or order-sensitive aggregate membership is unsupported.
-- Local accumulations expose only the active or most recently closed accumulation.
-- A successful `@` aggregate closes its queried local accumulation after evaluation.
+- Local accumulations expose only the active or most recently closed
+  accumulation.
+- A successful `@` aggregate closes its queried local accumulation after
+  evaluation.
 - Unnamed regional reads expose the active or latest completed region. Named
   completed regions are readable through `:>name`.
 - Headings and other Markdown structure have no semantic role.
 - The marker migration command works on the active file, not the entire vault.
-- Plugin settings, including a customized marker, must be synchronized separately from note content.
+- Plugin settings, including a customized marker, must be synchronized
+  separately from note content.
 
 ## Plugin data
 
 Obsidian stores plugin settings in `data.json`, including file-eligibility
 defaults, path/glob exceptions, explicit file and folder decisions, decimal
 precision, the active and previous markers, Live Preview rendering preference,
-unit display overrides, and configured material densities. Edit settings
-through Obsidian when possible so values are validated.
+unit display overrides, and configured material densities. Edit settings through
+Obsidian when possible so values are validated.
 
 ## Development
 
@@ -758,11 +848,10 @@ npm test
 npm run build
 ```
 
-The build produces the Obsidian plugin bundle. See
-[SEMANTICS.md](SEMANTICS.md) for normative language rules and
-[DESIGN_RECORD.md](DESIGN_RECORD.md) for their rationale. Unimplemented ideas
-live in [FUTURE_IDEAS.md](FUTURE_IDEAS.md), while confirmed implementation
-problems are tracked in [DEFECTS.md](DEFECTS.md).
+The build produces the Obsidian plugin bundle. See [SEMANTICS.md](SEMANTICS.md)
+for normative language rules and [DESIGN_RECORD.md](DESIGN_RECORD.md) for their
+rationale. Unimplemented ideas live in [FUTURE_IDEAS.md](FUTURE_IDEAS.md), while
+confirmed implementation problems are tracked in [DEFECTS.md](DEFECTS.md).
 
 ## Table calculations
 
@@ -799,22 +888,21 @@ comes from that cell; its `ex` membership behaves normally.
 - `bottom` closes either region type. Regions cannot nest or overlap.
 - Put the markers on their own lines. Between them, put exactly one rectangular
   Markdown table, with no unrelated prose or external formula definitions.
-- R1C1 is the top-left displayed cell, including the Markdown header row.
-  The delimiter row is not counted. Meaningful headers and row labels are not
+- R1C1 is the top-left displayed cell, including the Markdown header row. The
+  delimiter row is not counted. Meaningful headers and row labels are not
   required; empty headers are allowed. Normal Markdown table syntax is required.
-- Inside a table, `R2C4` reads row 2, column 4 of that table. Outside tables,
-  it reads that location in the latest completed table, named or unnamed. Prefix
-  the coordinates with a table name, such as `purchasesR2C4`, to select an earlier
-  table explicitly. Captured variable values do not change when a later table
-  becomes current. Missing or failed cells never fall back to an older table.
-  Coordinates are absolute,
-  one-based, and case-insensitive. Named row/column lookup and relative-reference
-  notation are not implemented.
+- Inside a table, `R2C4` reads row 2, column 4 of that table. Outside tables, it
+  reads that location in the latest completed table, named or unnamed. Prefix
+  the coordinates with a table name, such as `purchasesR2C4`, to select an
+  earlier table explicitly. Captured variable values do not change when a later
+  table becomes current. Missing or failed cells never fall back to an older
+  table. Coordinates are absolute, one-based, and case-insensitive. Named
+  row/column lookup and relative-reference notation are not implemented.
 
 Literal decimal and scientific-notation cells are numeric inputs. Other plain
 cells are text, including empty cells. Formulas use marked inline code and must
-occupy the whole cell, optionally preceded by an ordinary declaration label.
-A bare marked formula occupying the whole cell is also accepted. When using an
+occupy the whole cell, optionally preceded by an ordinary declaration label. A
+bare marked formula occupying the whole cell is also accepted. When using an
 inline conversion display mode in a table, escape the pipe in Markdown, for
 example `` `=1 m to cm \| value` ``.
 
@@ -822,15 +910,15 @@ example `` `=1 m to cm \| value` ``.
 
 **Table calculations are locally aggregated but globally addressable.** Table
 cells never create ordinary declaration records or automatically enter global
-histories, local accumulations, regional aggregates, or implicit label histories.
-Coordinate accessibility does not imply aggregate membership.
+histories, local accumulations, regional aggregates, or implicit label
+histories. Coordinate accessibility does not imply aggregate membership.
 
 Suffix sigils such as `25:ex` and `` `=R3C1 * 2:ex` `` assign table-local
-memberships. A cell can also use a label, such as
-`` Fee:ex = `=R3C1 * 2` ``. The label supplies a table-local implicit history,
-not an ordinary variable or document history. Reference that cell outside the
-table by its qualified coordinates. Repeated table-local labels and explicit
-sigils follow the usual shared membership-index model, confined to that table.
+memberships. A cell can also use a label, such as `` Fee:ex = `=R3C1 * 2` ``.
+The label supplies a table-local implicit history, not an ordinary variable or
+document history. Reference that cell outside the table by its qualified
+coordinates. Repeated table-local labels and explicit sigils follow the usual
+shared membership-index model, confined to that table.
 
 A formula can read any cell in the same table, including a later row. It can
 also read ordinary variables and completed table cells established before the
@@ -851,8 +939,9 @@ Use the `t` family to aggregate the current table's memberships:
 
 These functions work only inside a table. They share existing precision, type
 rules, empty-selection behavior, and filters: `sumt:ex{food}{!estimate}` selects
-only matching table-local members. The same sigil in another table is independent.
-There are no `sumt@ex` or `sumt:>` forms; use `:` and the current table's group.
+only matching table-local members. The same sigil in another table is
+independent. There are no `sumt@ex` or `sumt:>` forms; use `:` and the current
+table's group.
 
 Memberships are collected before evaluation. Selected cells become dependencies
 of the aggregate, regardless of their position. Filters are applied before those
@@ -882,9 +971,10 @@ After export = `=sum:ex`
 
 The table total is 65. The ordinary total remains 7 until the explicit
 `Expenses:ex` declaration contributes one record, producing 72. That declaration
-joins only its own implicit label history and explicit sigils; it does not inherit
-the source cell's memberships. Exporting a cell carrying `secret` without adding
-`:secret` to the new declaration does not create an ordinary `secret` membership.
+joins only its own implicit label history and explicit sigils; it does not
+inherit the source cell's memberships. Exporting a cell carrying `secret`
+without adding `:secret` to the new declaration does not create an ordinary
+`secret` membership.
 
 Ordinary aggregate expressions inside tables still read the incoming cascade
 snapshot: `sum:ex` in this example reads 7. Explicit successful `sum@ex` reads
@@ -893,25 +983,25 @@ retain their closing behavior for the incoming local accumulation. Table-local
 replace an ordinary regional record, so `sum:>` continues to read the latest
 ordinary region, or reports `unknown-region` if none exists.
 
-Range and whole-column shorthand, external formulas that write into cells,
-and reusable column formulas are not implemented.
+Range and whole-column shorthand, external formulas that write into cells, and
+reusable column formulas are not implemented.
 
 ### Errors and editing
 
 Missing cells, malformed grids, circular dependencies, and failed dependencies
 produce errors instead of partial numeric results. Empty and text cells can be
-copied as text, but cannot participate in arithmetic or numeric aggregates.
-Unit conversions share the existing conversion evaluator; unit-bearing results
-can be copied but not used as scalar arithmetic inputs or numeric aggregates.
+copied as text, but cannot participate in arithmetic or numeric aggregates. Unit
+conversions share the existing conversion evaluator; unit-bearing results can be
+copied but not used as scalar arithmetic inputs or numeric aggregates.
 
 At most 32 successive cell-reference links are allowed. A wider sum of many
 independent cells is allowed; it does not consume that depth allowance. Circular
 references are detected on the active dependency path. Arithmetic additionally
 limits nested parentheses, unary operations, and powers to depth 64.
 
-References always mean their written coordinates. Reordering rows or columns
-can change which values they select. Formulas are not rewritten, and the plugin
-does not infer stale intent from valid numbers or maintain cell movement history.
+References always mean their written coordinates. Reordering rows or columns can
+change which values they select. Formulas are not rewritten, and the plugin does
+not infer stale intent from valid numbers or maintain cell movement history.
 Reading View renders results without provenance badges; Live Preview reveals
 formula source at the cursor, and Source Mode preserves the full Markdown.
 

@@ -4,30 +4,32 @@
 
 No confirmed defects remain open. This file retains resolved defects and
 investigated false leads to prevent regressions and repeated investigation.
-Proposed capabilities remain separate in
-[`FUTURE_IDEAS.md`](FUTURE_IDEAS.md).
+Proposed capabilities remain separate in [`FUTURE_IDEAS.md`](FUTURE_IDEAS.md).
 
 ---
 
 ## Resolved D4. Retained ordinary results and embeds did not follow source edits
 
-Changing a source note's Seed from 10 to 101 could update the seed's own rendered
-paragraph while leaving both a later result and its host-note embed at 11. The
-existing retained-widget refresh only tracked table cells, not ordinary formulas.
+Changing a source note's Seed from 10 to 101 could update the seed's own
+rendered paragraph while leaving both a later result and its host-note embed at
+ 11. The existing retained-widget refresh only tracked table cells, not ordinary
+formulas.
 
 All rendered results now retain source identities. Ordinary identities use the
 declaration label or expression plus its occurrence, so preceding text edits do
 not invalidate them and repeated declarations remain separate. Source editor
 changes refresh matching spans across open leaves, including embeds; saved-file
 changes use a fresh vault read. New embeds prefer open-editor text over saved or
-cached text. Refreshes are coalesced, and version checks reject older asynchronous
-reads after newer edits. Only spans belonging to that source note are updated.
+cached text. Refreshes are coalesced, and version checks reject older
+asynchronous reads after newer edits. Only spans belonging to that source note
+are updated.
 
 `tests/rendered-results.test.ts` reproduces source 101, dependent 102 in both
-source and host, host Seed 999, and regional value 2. It also covers rapid edits,
-saved/cached differences, stale-read races, unsaved source lookup, offset shifts,
-error recovery, and repeated declarations. `tests/embed-rendering.test.ts`
-verifies refresh using identities attached by the actual Markdown postprocessor.
+source and host, host Seed 999, and regional value 2. It also covers rapid
+edits, saved/cached differences, stale-read races, unsaved source lookup, offset
+shifts, error recovery, and repeated declarations.
+`tests/embed-rendering.test.ts` verifies refresh using identities attached by
+the actual Markdown postprocessor.
 
 ---
 
@@ -99,10 +101,14 @@ producing a silent wrong number.
 | `=1.5e3 + 500` | **error: Unknown variable "e3"** |
 | `=2e3` | 2000 — correct |
 
-A scientific-notation literal evaluates correctly on its own. The identical literal, followed by any further arithmetic, fails with the exact error signature scientific notation used to produce before it was apparently fixed for the standalone case: the tokenizer treats `e3` as a bare identifier rather than part of the numeric literal.
+A scientific-notation literal evaluates correctly on its own. The identical
+literal, followed by any further arithmetic, fails with the exact error
+signature scientific notation used to produce before it was apparently fixed for
+the standalone case: the tokenizer treats `e3` as a bare identifier rather than
+part of the numeric literal.
 
-The historical workaround was to expand scientific notation as multiplication
-by a power of ten:
+The historical workaround was to expand scientific notation as multiplication by
+a power of ten:
 
 ```text
 1.5e3 + 500  ->  1.5*10^3 + 500
@@ -123,6 +129,14 @@ enough to expose the first significant digit whenever rounding would otherwise
 show only zeros. Values whose first significant digit lies beyond ten decimal
 places now use compact scientific notation; this also applies to conversions.
 
-**`=2*e-3` and `=e` reporting "Unknown variable e."** Correct behavior. `e` has no special meaning outside the `<digits>e<digits>` adjacency; used as a bare identifier, it is unresolved like any other undeclared label.
+**`=2*e-3` and `=e` reporting "Unknown variable e."** Correct behavior. `e` has
+no special meaning outside the `<digits>e<digits>` adjacency; used as a bare
+identifier, it is unresolved like any other undeclared label.
 
-**`=2**3` reporting "Malformed arithmetic expression."** Not a correctness defect — `**` was never specified as an exponent operator; only `^` is. This is a coverage gap (a spelling common in other languages isn't recognized), not a wrong-answer defect, and it fails the safe way, with a visible diagnostic. Worth a low-priority ergonomics item — accept `**` as a synonym for `^` at the tokenizer level — but not urgent, since `^` already covers the same ground correctly.
+**`=2**3` reporting "Malformed arithmetic expression."** Not a correctness
+defect — `**` was never specified as an exponent operator; only `^` is. This is
+a coverage gap (a spelling common in other languages isn't recognized), not a
+wrong-answer defect, and it fails the safe way, with a visible diagnostic. Worth
+a low-priority ergonomics item — accept `**` as a synonym for `^` at the
+tokenizer level — but not urgent, since `^` already covers the same ground
+correctly.

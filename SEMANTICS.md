@@ -4,8 +4,8 @@
 
 This document is the normative specification for declarations, variables,
 membership histories, global aggregates, local accumulations, regional
-aggregation, and table calculations. The manual
-explains these rules for users; `DESIGN_RECORD.md` records their rationale.
+aggregation, and table calculations. The manual explains these rules for users;
+`DESIGN_RECORD.md` records their rationale.
 
 “Must,” “must not,” and “only” describe behavioral commitments. Presentation,
 commands, unit conversion syntax, and general arithmetic syntax remain covered
@@ -13,12 +13,12 @@ by `MANUAL.md` except where they affect declarations or aggregation.
 
 ## Expression ownership and scanning
 
-Only eligible files participate in evaluation. Eligibility resolves the
-All/No default, matching path/glob exceptions, an explicit JSON-backed file
-decision, and finally a `quantities` frontmatter boolean.
-Outside explicit table regions, only single-backtick inline code beginning with
-the configured Quantities marker is evaluated. Table regions additionally own
-their literal cells and whole-cell marked formulas. The default marker is `=`:
+Only eligible files participate in evaluation. Eligibility resolves the All/No
+default, matching path/glob exceptions, an explicit JSON-backed file decision,
+and finally a `quantities` frontmatter boolean. Outside explicit table regions,
+only single-backtick inline code beginning with the configured Quantities marker
+is evaluated. Table regions additionally own their literal cells and whole-cell
+marked formulas. The default marker is `=`:
 
 ```markdown
 CAC = `=150.00` <!-- Quantities declaration -->
@@ -33,8 +33,8 @@ Fenced code blocks and HTML comments are excluded from scanning. Markdown
 headings, lists, blockquotes, emphasis, and blank lines affect presentation
 only; they do not establish evaluation or accumulation scope. Pipe-delimited
 ledger fields are supported. Explicit table regions provide coordinate-based
-Markdown table values and local memberships as specified in the table section below. Ordinary
-tables do not implicitly establish a calculation scope.
+Markdown table values and local memberships as specified in the table section
+below. Ordinary tables do not implicitly establish a calculation scope.
 
 ## Declaration grammar
 
@@ -54,37 +54,37 @@ CAC:ex = `=150.00`
 | 2026-08-05 | CAC:ex = `=150.00` |
 ```
 
-The declaration must occupy the current line or the final ledger field after
-the last `|`. Common list markers are ignored. Exactly one declaration is
-recognized per line, and its marked inline expression must be the declaration
-value rather than unrelated inline code elsewhere on that line.
+The declaration must occupy the current line or the final ledger field after the
+last `|`. Common list markers are ignored. Exactly one declaration is recognized
+per line, and its marked inline expression must be the declaration value rather
+than unrelated inline code elsewhere on that line.
 
 Labels must be nonempty. Literal `:` and `=` are structural and cannot be label
-content. Labels may contain normalized whitespace. Sigils attach directly to
-the label without whitespace after the colon. Empty sigils are invalid.
+content. Labels may contain normalized whitespace. Sigils attach directly to the
+label without whitespace after the colon. Empty sigils are invalid.
 
 Explicit sigils:
 
 - are compared case-insensitively after NFKC normalization;
 - contain at most 64 Unicode code points;
-- cannot contain whitespace, arithmetic operators, parentheses, `:`, `=`,
-  `{`, `}`, `,`, `!`, `|`, or a backtick;
+- cannot contain whitespace, arithmetic operators, parentheses, `:`, `=`, `{`,
+  `}`, `,`, `!`, `|`, or a backtick;
 - are deduplicated within one declaration.
 
 Labels are compared case-insensitively after NFKC normalization. Leading and
 trailing whitespace is removed, internal whitespace is collapsed, and common
-Markdown formatting characters are ignored for lookup. Diagnostics should
-retain the source spelling presented by the user.
+Markdown formatting characters are ignored for lookup. Diagnostics should retain
+the source spelling presented by the user.
 
-The normalized names `top`, `bottom`, and `table` are reserved everywhere a label,
-sigil, variable identifier, aggregate target, or filter membership is expected.
-Multiword names such as `Top Amount` and `bottom line` remain valid.
+The normalized names `top`, `bottom`, and `table` are reserved everywhere a
+label, sigil, variable identifier, aggregate target, or filter membership is
+expected. Multiword names such as `Top Amount` and `bottom line` remain valid.
 
 ## Evaluation order and successful records
 
 Outside table dependency resolution, the note is evaluated from top to bottom.
-Expressions can see only successful declaration records above them; there are no forward references. Later records
-never rewrite results already evaluated.
+Expressions can see only successful declaration records above them; there are no
+forward references. Later records never rewrite results already evaluated.
 
 Dimensionless numeric records retain a canonical decimal representation.
 Arithmetic and aggregate reduction use that representation rather than binary
@@ -124,8 +124,8 @@ declaration record for aggregation.
 
 ## Membership model
 
-Every successful declaration belongs implicitly to the normalized history of
-its label. Explicit sigils add cross-cutting memberships to that same record:
+Every successful declaration belongs implicitly to the normalized history of its
+label. Explicit sigils add cross-cutting memberships to that same record:
 
 ```markdown
 CAC = `=120.00`        <!-- memberships: cac -->
@@ -133,9 +133,9 @@ CAC:ex = `=100.00`     <!-- memberships: cac, ex -->
 CAC:cac:ex = `=80.00`  <!-- memberships: cac, ex -->
 ```
 
-Membership never copies a value. Overlapping implicit and explicit membership
-is deduplicated by declaration identity, so a record contributes at most once
-to any aggregate. `CAC:cac` is valid but normally unnecessary.
+Membership never copies a value. Overlapping implicit and explicit membership is
+deduplicated by declaration identity, so a record contributes at most once to
+any aggregate. `CAC:cac` is valid but normally unnecessary.
 
 Labels and sigils are membership indexes over records, not mutually exclusive
 namespaces. A label and a sigil may share the same normalized spelling. An
@@ -194,12 +194,12 @@ For a known target whose filters select no records:
 - `list` returns an empty string;
 - `avg`, `median`, `min`, and `max` fail with an empty-selection error.
 
-`count` has integer scale. For `sum`, `avg`, `median`, `min`, and `max`, the greatest
-written decimal scale among selected numeric members becomes the result's
-minimum presentation scale. Additional digits required by the computed value
-remain visible up to configured display precision. If that precision would
-render a finite non-zero result as zero, presentation extends just far enough
-to expose the first significant digit. Empty `sum` has integer scale.
+`count` has integer scale. For `sum`, `avg`, `median`, `min`, and `max`, the
+greatest written decimal scale among selected numeric members becomes the
+result's minimum presentation scale. Additional digits required by the computed
+value remain visible up to configured display precision. If that precision would
+render a finite non-zero result as zero, presentation extends just far enough to
+expose the first significant digit. Empty `sum` has integer scale.
 
 ## Global aggregation
 
@@ -211,8 +211,7 @@ A single colon reads every successful preceding record belonging to the target:
 ```
 
 Global aggregation never opens, closes, resets, or truncates local state. Later
-declarations can increase a later global result but cannot alter an earlier
-one.
+declarations can increase a later global result but cannot alter an earlier one.
 
 ## Local accumulation lifecycle
 
@@ -224,11 +223,11 @@ When a declaration record belongs to a target:
 1. it joins that target's active accumulation, if one exists; or
 2. it opens a fresh active accumulation and becomes its first member.
 
-Because one record can have several memberships, it can join several
-independent local accumulations simultaneously.
+Because one record can have several memberships, it can join several independent
+local accumulations simultaneously.
 
-A successful `@` aggregate reads the active accumulation for its
-target and closes that entire accumulation after producing the result:
+A successful `@` aggregate reads the active accumulation for its target and
+closes that entire accumulation after producing the result:
 
 ```markdown
 Rent:ex = `=800.00`
@@ -264,9 +263,9 @@ recently completed accumulation. If an active accumulation exists, it always
 takes precedence over every completed one, even when a filter selects no active
 members.
 
-Closing preserves the accumulation's declaration records, not the numeric
-result of the function that closed it. Any function and filter may re-evaluate
-those preserved members:
+Closing preserves the accumulation's declaration records, not the numeric result
+of the function that closed it. Any function and filter may re-evaluate those
+preserved members:
 
 ```markdown
 Low:stats = `=2.00`
@@ -312,18 +311,17 @@ Named = `=sum:>period 1` <!-- 5 -->
 The keywords are case-insensitive after normalization and lowercase is
 canonical. `top` opens a region and errors if one is already active. `bottom`
 closes the active region and errors if none is active. Completed structure is
-strictly balanced; an active region at EOF produces an `unclosed-region`
-warning anchored to its opener.
+strictly balanced; an active region at EOF produces an `unclosed-region` warning
+anchored to its opener.
 
 Reading View conceals valid structural markers rather than rendering them as
 values. It also conceals explicit declaration sigils while retaining the label,
-assignment punctuation, and rendered value. This is presentation only and
-cannot alter source, parsing, evaluation, or membership. Source Mode exposes
-complete syntax continuously. Live Preview follows Obsidian's normal
-render/reveal behavior and exposes source at the cursor. Diagnostics take
-precedence over concealment.
-An otherwise-empty paragraph or list item hosting a concealed marker may also
-be suppressed in Reading View.
+assignment punctuation, and rendered value. This is presentation only and cannot
+alter source, parsing, evaluation, or membership. Source Mode exposes complete
+syntax continuously. Live Preview follows Obsidian's normal render/reveal
+behavior and exposes source at the cursor. Diagnostics take precedence over
+concealment. An otherwise-empty paragraph or list item hosting a concealed
+marker may also be suppressed in Reading View.
 
 Every successful declaration between the markers becomes a regional member.
 Markdown structure has no effect. A regional aggregate reads the active region,
@@ -350,13 +348,13 @@ syntax. Ordinary derived expressions that merely reference aggregate results
 remain eligible.
 
 `FUNCTION:>[]` instead selects successful declarations in the active or latest
-completed region whose entire root expression is an ordinary aggregate using
-the same function. It combines those finished results rather than reopening
-their original member sets, ignores embedded or differently named aggregate
-functions, and excludes declarations produced by an earlier bracket collector.
-Filters inspect the selected result declarations' memberships. This form is
-available for `sum`, `count`, `avg`, `median`, `min`, and `max`; `list:>[]` is
-not defined.
+completed region whose entire root expression is an ordinary aggregate using the
+same function. It combines those finished results rather than reopening their
+original member sets, ignores embedded or differently named aggregate functions,
+and excludes declarations produced by an earlier bracket collector. Filters
+inspect the selected result declarations' memberships. This form is available
+for `sum`, `count`, `avg`, `median`, `min`, and `max`; `list:>[]` is not
+defined.
 
 ## Filters
 
@@ -408,8 +406,8 @@ This rule prevents direct recursive and order-sensitive self-membership.
 ## Provenance commitments
 
 Aggregate provenance deduplicates declaration identities and source positions.
-For a local aggregate, reported local-accumulation identifiers are restricted
-to the queried target rather than unrelated accumulations shared by the same
+For a local aggregate, reported local-accumulation identifiers are restricted to
+the queried target rather than unrelated accumulations shared by the same
 records. Closing records the source position and, when applicable, the
 declaration responsible for the close.
 
@@ -454,42 +452,44 @@ Each completion replaces this coordinate lookup in full: missing cells report
 to an older table. Ordinary variables that captured earlier values remain
 unchanged. Within a table, unqualified references always select that table,
 never the previously completed one. Coordinate aliases do not add memberships.
-These tokens denote
-absolute, one-based numeric coordinates. Names and coordinates are
-case-insensitive. References to cells within the same table may point forward;
-ordinary document references and references to later tables may not.
+These tokens denote absolute, one-based numeric coordinates. Names and
+coordinates are case-insensitive. References to cells within the same table may
+point forward; ordinary document references and references to later tables may
+not.
 
 Decimal/scientific literals are numbers; other unmarked cells are text. Empty
-cells are empty text, not zero. Whole-cell marked inline formulas and bare marked
-formulas share the ordinary expression evaluator. A label can precede an inline
-formula, but it is table-local metadata, not an ordinary declaration. Value
-suffixes such as `1:ex:food` assign table-local sigils. Formula suffix sigils are
-supported on scalar cell formulas; use a labeled formula for aggregate results
-with memberships. Escaped Markdown pipes are decoded for formula evaluation.
+cells are empty text, not zero. Whole-cell marked inline formulas and bare
+marked formulas share the ordinary expression evaluator. A label can precede an
+inline formula, but it is table-local metadata, not an ordinary declaration.
+Value suffixes such as `1:ex:food` assign table-local sigils. Formula suffix
+sigils are supported on scalar cell formulas; use a labeled formula for
+aggregate results with memberships. Escaped Markdown pipes are decoded for
+formula evaluation.
 
 ### Table-local aggregation and isolation
 
 Cells do not create ordinary declaration records, global histories, local
 accumulations, regional members, or ordinary implicit label histories. Their
 values are exported as coordinate lookups only. In-cell labels are not ordinary
-variable aliases. Table completion does not create or replace the latest ordinary
-region. Global access to a cell is independent of its membership indexes.
+variable aliases. Table completion does not create or replace the latest
+ordinary region. Global access to a cell is independent of its membership
+indexes.
 
-`sumt`, `avgt`, `countt`, `mint`, `maxt`, `mediant`, and `listt` select the current
-table's local membership records using `FUNCTIONt:GROUP{FILTER...}`. The function
-name selects table scope; `@`, `:>`, and result-collection `[]` forms are invalid.
-The underlying functions, decimal formatting, type restrictions, filter grammar,
-empty-selection identities/errors, and contributor ordering match ordinary
-reducers. An unknown table-local group reports `unknown-group`; a table function
-outside a table reports `table-aggregate-context`.
+`sumt`, `avgt`, `countt`, `mint`, `maxt`, `mediant`, and `listt` select the
+current table's local membership records using `FUNCTIONt:GROUP{FILTER...}`. The
+function name selects table scope; `@`, `:>`, and result-collection `[]` forms
+are invalid. The underlying functions, decimal formatting, type restrictions,
+filter grammar, empty-selection identities/errors, and contributor ordering
+match ordinary reducers. An unknown table-local group reports `unknown-group`; a
+table function outside a table reports `table-aggregate-context`.
 
 Numeric and formula cells have implicit local coordinate memberships, with both
-R1C1 and qualified-name spellings. Explicit cell labels supply local label-history
-memberships instead of the unqualified-coordinate history. Explicit sigils add
-local memberships to the same record. Literal text and empty cells have no
-automatic membership, but a labeled or sigilled formula returning text can be
-selected by `listt`; numeric reductions reject it under existing type rules.
-Identical group names in different tables are independent.
+R1C1 and qualified-name spellings. Explicit cell labels supply local
+label-history memberships instead of the unqualified-coordinate history.
+Explicit sigils add local memberships to the same record. Literal text and empty
+cells have no automatic membership, but a labeled or sigilled formula returning
+text can be selected by `listt`; numeric reductions reject it under existing
+type rules. Identical group names in different tables are independent.
 
 All memberships are indexed from source before evaluation. A table aggregate
 resolves the cells selected by its group and filters as dependencies. Filtering
@@ -510,11 +510,11 @@ available, but only dependencies within the current table can refer forward.
 Every successful cell is globally readable through qualified coordinates; failed
 cell coordinates are known but unbound. Outside tables, ordinary declarations
 can read those values to create new records. Such a record receives only its own
-implicit label history and explicitly attached sigils. Original table memberships
-are never transferred, merged, or modified by copying a value. The ordinary
-aggregate self-membership restriction applies to ordinary declarations; a cell
-with a local `ex` membership may safely read ordinary `sum:ex` because those
-membership collections are independent.
+implicit label history and explicitly attached sigils. Original table
+memberships are never transferred, merged, or modified by copying a value. The
+ordinary aggregate self-membership restriction applies to ordinary declarations;
+a cell with a local `ex` membership may safely read ordinary `sum:ex` because
+those membership collections are independent.
 
 This deliberately replaces the initial feature-branch automatic-publication
 behavior. Fixtures 18 and 21 establish isolation across all document aggregate
@@ -527,8 +527,8 @@ propagate through dependent formulas without partial results. Out-of-grid reads
 inside a table report `unknown-cell`; outside it an absent exported cell reports
 `unknown-variable` (or `unbound-variable` for a known failed declaration).
 Malformed grids report `table-structure`; an unclosed table reports
-`unclosed-table`. The arithmetic parser bounds its recursive
-nesting to 64 and reports `arithmetic-depth` on overflow.
+`unclosed-table`. The arithmetic parser bounds its recursive nesting to 64 and
+reports `arithmetic-depth` on overflow.
 
 Positions always denote the current source grid. There is no automatic reference
 rewriting, persistent cell identity, stale-reference detection, named-column
